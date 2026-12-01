@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older: same exclusions as data_extraction_rules.xml. -->
+<!-- Android 11 ve eski: data_extraction_rules.xml içindeki bulut yedeği kurallarıyla aynı. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="school-portal-session.xml" />
     <exclude domain="sharedpref" path="optik_update.xml" />
+    <exclude domain="sharedpref" path="school-student-identities.xml" />
+    <exclude domain="sharedpref" path="school-student-visibility.xml" />
+    <exclude domain="sharedpref" path="school-exam-catalog.xml" />
+    <exclude domain="sharedpref" path="school-form-ownership.xml" />
+    <exclude domain="sharedpref" path="school-cloud-sync.xml" />
+    <exclude domain="file" path="omr-students" />
+    <exclude domain="file" path="omr-student-classes" />
+    <exclude domain="file" path="omr-scan-records" />
+    <exclude domain="file" path="omr-scan-images" />
+    <exclude domain="file" path="omr-exams" />
 </full-backup-content>

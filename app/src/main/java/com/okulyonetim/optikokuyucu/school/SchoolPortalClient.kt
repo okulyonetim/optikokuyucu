@@ -3,6 +3,7 @@ package com.okulyonetim.optikokuyucu.school
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -365,12 +366,37 @@ class SchoolPortalClient(
         "https://firestore.googleapis.com/v1/projects/${SchoolPortalConfig.PROJECT_ID}" +
             "/databases/(default)/documents/$collection"
 
+    /**
+     * Okul Wi-Fi'ında kopan bağlantı ve geçici sunucu hataları (429/5xx) tek denemede hataya
+     * dönüşmesin diye kısa aralıklarla yeniden dener. Kurallar [PortalRetryPolicy]'dedir.
+     */
     private fun request(
         method: String,
         url: String,
         body: String? = null,
         token: String? = null,
         contentType: String = "application/json; charset=utf-8"
+    ): String {
+        var attempt = 1
+        while (true) {
+            try {
+                return requestOnce(method, url, body, token, contentType)
+            } catch (error: SchoolPortalHttpException) {
+                if (!PortalRetryPolicy.shouldRetryHttp(method, error.statusCode, attempt)) throw error
+            } catch (error: IOException) {
+                if (!PortalRetryPolicy.shouldRetryNetwork(attempt)) throw error
+            }
+            Thread.sleep(PortalRetryPolicy.delayMs(attempt))
+            attempt += 1
+        }
+    }
+
+    private fun requestOnce(
+        method: String,
+        url: String,
+        body: String?,
+        token: String?,
+        contentType: String
     ): String {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
@@ -412,6 +438,22 @@ class SchoolPortalClient(
         raw.contains("PERMISSION_DENIED", ignoreCase = true) -> "Bu işlem için Okul Yönetim yetkiniz yok."
         else -> raw.ifBlank { "Okul Yönetim sunucusuna bağlanılamadı." }
     }
+}
+
+/** Yeniden deneme kuralları; ağ gerektirmediği için JVM testlerinde doğrulanır. */
+object PortalRetryPolicy {
+    const val MAX_ATTEMPTS = 3
+
+    /** Yan etkisiz (GET) ve aynı alanları yeniden yazan (PATCH + updateMask) istekler güvenle tekrarlanır. */
+    fun shouldRetryHttp(method: String, statusCode: Int, attempt: Int): Boolean =
+        attempt < MAX_ATTEMPTS &&
+            (method == "GET" || method == "PATCH") &&
+            (statusCode == 429 || statusCode in 500..599)
+
+    /** Yanıt hiç gelmediyse (bağlantı koptu, zaman aşımı) her istek tekrarlanabilir. */
+    fun shouldRetryNetwork(attempt: Int): Boolean = attempt < MAX_ATTEMPTS
+
+    fun delayMs(attempt: Int): Long = 600L * attempt
 }
 
 class SchoolPortalHttpException(

@@ -4,7 +4,7 @@
 
 Bu proje yalnızca Android için geliştirilen bağımsız bir OMR / Optik Okuyucu uygulamasıdır.
 
-Birinci öncelik: **doğruluk + hız**. Büyük arayüz geliştirmesi OMR motoru yeterli kaliteye ulaşmadan yapılmayacaktır.
+Birinci öncelik: **doğruluk + hız**. OMR motoru yeterli kaliteye ulaştı; arayüz ve raporlama katmanları artık motorun üzerine eklenir, ancak okuma kararını hiçbir zaman dolaylı olarak değiştirmez.
 
 ## Temel karar: fiziksel kağıt boyutundan bağımsız okuma
 

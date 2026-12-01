@@ -77,6 +77,13 @@ jobs:
           set -o pipefail
           gradle --no-daemon :app:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/gradle-1-test.log"
 
+      # Bilgi amaçlı: lint bulguları derlemeyi/yayını durdurmaz, günlükte ve raporda görülür.
+      - name: Android lint (informational)
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          gradle --no-daemon :app:lintRelease 2>&1 | tail -40
+
       # Telefonlara giden APK artık release derlemesidir: debuggable değildir (adb run-as ile veri
       # okunamaz) ve debug derlemesinden daha hızlı çalışır. Kod küçültme (R8) kapalıdır.
       - name: Build release APK

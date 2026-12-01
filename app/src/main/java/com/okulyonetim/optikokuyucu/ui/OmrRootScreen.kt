@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,14 +64,14 @@ fun OmrRootScreen(
     openCvReady: Boolean,
     selfTest: OmrSelfTestResult
 ) {
-    var destination by remember { mutableStateOf(RootDestination.HOME) }
-    var selectedExamId by remember { mutableStateOf<String?>(null) }
-    var selectedScanRecordId by remember { mutableStateOf<String?>(null) }
-    var formsReturnDestination by remember { mutableStateOf(RootDestination.HOME) }
-    var designerReturnDestination by remember { mutableStateOf(RootDestination.ACTIVE_TEMPLATE) }
-    var reportReturnDestination by remember { mutableStateOf(RootDestination.HOME) }
-    var ocrReturnDestination by remember { mutableStateOf(RootDestination.TOOLS) }
-    var refreshGeneration by remember { mutableStateOf(0) }
+    var destination by rememberSaveable { mutableStateOf(RootDestination.HOME) }
+    var selectedExamId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedScanRecordId by rememberSaveable { mutableStateOf<String?>(null) }
+    var formsReturnDestination by rememberSaveable { mutableStateOf(RootDestination.HOME) }
+    var designerReturnDestination by rememberSaveable { mutableStateOf(RootDestination.ACTIVE_TEMPLATE) }
+    var reportReturnDestination by rememberSaveable { mutableStateOf(RootDestination.HOME) }
+    var ocrReturnDestination by rememberSaveable { mutableStateOf(RootDestination.TOOLS) }
+    var refreshGeneration by rememberSaveable { mutableStateOf(0) }
 
     fun openForms(returnTo: RootDestination) {
         formsReturnDestination = returnTo

@@ -41,4 +41,4 @@ Sürüm ve mimari kararları yalnızca güncel resmi Android, Kotlin ve OpenCV k
 
 ## CI
 
-`main` branch'ine gelen her değişiklikte GitHub Actions debug APK üretir. Böylece yerel bilgisayar veya Android Studio zorunlu değildir.
+`main` branch'ine gelen her değişiklikte GitHub Actions birim testlerini çalıştırır, sabit anahtarla imzalı release APK üretir ve başarılı olursa GitHub Releases altında yayımlar. Böylece yerel bilgisayar veya Android Studio zorunlu değildir. Lint raporu bilgi amaçlıdır; derlemeyi durdurmaz.
