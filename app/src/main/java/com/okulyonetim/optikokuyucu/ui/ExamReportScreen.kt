@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.okulyonetim.optikokuyucu.exam.ExamLessonScore
+import com.okulyonetim.optikokuyucu.exam.ExamItemAnalysis
 import com.okulyonetim.optikokuyucu.exam.ExamReport
 import com.okulyonetim.optikokuyucu.exam.ExamReportBuilder
 import com.okulyonetim.optikokuyucu.exam.ExamReportCsvExporter
@@ -159,6 +160,10 @@ fun ExamReportScreen(
         )
     }
 
+    val itemStats = remember(current, records, keys) {
+        ExamItemAnalysis.analyze(current, records, keys)
+    }
+
     fun refresh() {
         exam = examRepository.load(examId)
         records = scanRepository.list()
@@ -214,6 +219,12 @@ fun ExamReportScreen(
                         "Kayıt yok" to report.missingScanCount.toString()
                     )
                 )
+            }
+
+            if (itemStats.isNotEmpty()) {
+                item {
+                    ExamItemAnalysisCard(stats = itemStats)
+                }
             }
 
             item {

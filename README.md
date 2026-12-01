@@ -4,7 +4,7 @@ Android üzerinde tamamen bağımsız çalışan, yüksek hızlı ve yüksek do�
 
 ## Durum
 
-Proje sıfırdan geliştirilmektedir. İlk hedef kullanıcı arayüzü değil, güvenilir ve düşük gecikmeli OMR motorudur.
+Uygulama sınav oluşturma, form tasarlama, kamera/galeri ile okuma, puanlama, raporlama (CSV, Excel, PDF), soru analizi ve Okul Yönetim ile eşitleme özelliklerini içerir. Temel ilke değişmedi: önce güvenilir ve düşük gecikmeli OMR motoru.
 
 ## Teknoloji tabanı
 
@@ -12,9 +12,8 @@ Proje sıfırdan geliştirilmektedir. İlk hedef kullanıcı arayüzü değil, g
 - Jetpack Compose
 - CameraX
 - AGP 9.4.0 / Gradle 9.6.0
-- compileSdk / targetSdk 36 (kararlı Android 16 tabanı)
-- OMR native çekirdeği için Android NDK + C++ (sonraki aşama)
-- OpenCV 5.x değerlendirmesi
+- compileSdk 37 / targetSdk 36 (güncel kütüphaneler API 37 ile derlenir; çalışma zamanı davranışı kararlı Android 16 tabanında kalır)
+- OpenCV 5.0.0 (OMR çekirdeği Kotlin + OpenCV ile çalışır; native NDK katmanı henüz yok)
 
 Android 17 / API 37, kararlı SDK tabanına geçtiğinde ayrıca değerlendirilecektir.
 

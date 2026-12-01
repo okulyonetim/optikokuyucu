@@ -52,6 +52,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -240,6 +244,16 @@ fun ProductTopBar(
     }
 }
 
+/** Başlık çubuğundaki simge-metin düğmeleri ekran okuyucuda anlamlı okunsun. */
+internal fun headerActionDescription(text: String): String = when (text) {
+    "‹" -> "Geri"
+    "↻" -> "Yenile"
+    "⋮" -> "Diğer işlemler"
+    "☀" -> "Açık temaya geç"
+    "☾" -> "Koyu temaya geç"
+    else -> text
+}
+
 @Composable
 private fun HeaderAction(text: String?, onClick: (() -> Unit)?, onGradient: Boolean = false) {
     val actionWidth = 54.dp
@@ -255,7 +269,8 @@ private fun HeaderAction(text: String?, onClick: (() -> Unit)?, onGradient: Bool
         Surface(
             modifier = Modifier
                 .size(width = actionWidth, height = actionHeight)
-                .clickable(onClick = onClick),
+                .semantics(mergeDescendants = true) { contentDescription = headerActionDescription(text) }
+                .clickable(role = Role.Button, onClick = onClick),
             color = Color.Transparent,
             contentColor = fgColor,
             shape = OptikShape.md,
@@ -488,7 +503,8 @@ fun ProductMetricStrip(
                         text = value,
                         fontSize = OptikTextSize.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = productAccentColor(label)
+                        color = productAccentColor(label),
+                        style = TextStyle(fontFeatureSettings = "tnum")
                     )
                     Text(
                         text = label,
@@ -585,9 +601,16 @@ fun ProductStatusBadge(text: String, tone: ProductBadgeTone) {
         shape = OptikShape.xl,
         border = if (tone == ProductBadgeTone.NEUTRAL) null else BorderStroke(OptikBorder.regular, foreground.copy(alpha = 0.8f))
     ) {
+        // Anlam yalnız renkle verilmesin (renk körlüğü, parlak ekran): durum simgesi metne eklenir.
+        val glyph = when (tone) {
+            ProductBadgeTone.GREEN -> "✓ "
+            ProductBadgeTone.ORANGE -> "! "
+            ProductBadgeTone.RED -> "✕ "
+            ProductBadgeTone.NEUTRAL -> ""
+        }
         Text(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-            text = text,
+            text = glyph + text,
             fontSize = OptikTextSize.micro,
             fontWeight = FontWeight.SemiBold
         )

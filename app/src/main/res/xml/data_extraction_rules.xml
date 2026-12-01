@@ -1,9 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+: keep exam data restorable, but never copy the sign-in session or update state. -->
+<!--
+  Android 12+.
+  Bulut yedeği: öğrenci ve sınav verisi (çocuklara ait kişisel veri) Google hesabına YEDEKLENMEZ;
+  asıl kayıt Okul Yönetim sunucusudur. Oturum ve güncelleme durumu hiçbir yedekte yer almaz.
+  Cihaz aktarımı (telefon değişimi): sınav verisi taşınır, yalnız oturum/güncelleme hariçtir.
+-->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="school-portal-session.xml" />
         <exclude domain="sharedpref" path="optik_update.xml" />
+        <exclude domain="sharedpref" path="school-student-identities.xml" />
+        <exclude domain="sharedpref" path="school-student-visibility.xml" />
+        <exclude domain="sharedpref" path="school-exam-catalog.xml" />
+        <exclude domain="sharedpref" path="school-form-ownership.xml" />
+        <exclude domain="sharedpref" path="school-cloud-sync.xml" />
+        <exclude domain="file" path="omr-students" />
+        <exclude domain="file" path="omr-student-classes" />
+        <exclude domain="file" path="omr-scan-records" />
+        <exclude domain="file" path="omr-scan-images" />
+        <exclude domain="file" path="omr-exams" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="school-portal-session.xml" />
