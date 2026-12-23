@@ -44,12 +44,16 @@ import com.okulyonetim.optikokuyucu.omr.designer.pdfProfile
 import java.io.ByteArrayOutputStream
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 import com.okulyonetim.optikokuyucu.ui.theme.OptikBorder
+import com.okulyonetim.optikokuyucu.omr.designer.FormPrintRegistry
 
-@Suppress("UNUSED_PARAMETER")
+/**
+ * [saved] must be false while the shown form differs from the stored one. A sheet printed from an
+ * unsaved layout can never be read correctly afterwards, because no stored form matches it.
+ */
 @Composable
 fun DesignerPdfExportCard(
     document: DesignerDocument,
-    openCvReady: Boolean
+    saved: Boolean = true
 ) {
     val context = LocalContext.current
     val feedback = LocalAppFeedback.current
@@ -138,6 +142,7 @@ fun DesignerPdfExportCard(
                     )
                 }
             }
+            FormPrintRegistry(context.applicationContext).markPrinted(document)
             if (isA4Multi) {
                 val count = DesignerA4MultiUpLayout.planFor(profile)?.itemsPerSheet ?: 1
                 "A4 çoklu PDF kaydedildi · $count form/sayfa ✓"
@@ -233,7 +238,7 @@ fun DesignerPdfExportCard(
         }
     }
 
-    val canExport = readability.canSave && pendingProfile == null && selectedProfile != null
+    val canExport = saved && readability.canSave && pendingProfile == null && selectedProfile != null
     val borderColor = if (canExport) {
         MaterialTheme.colorScheme.outline
     } else {
@@ -323,6 +328,14 @@ fun DesignerPdfExportCard(
                 ) {
                     Text("A4 Çoklu PDF Önizle · ${multiUpPlan.itemsPerSheet} Form")
                 }
+            }
+
+            if (!saved) {
+                Text(
+                    "PDF almak için önce formu kaydedin. Kaydedilmemiş bir yerleşimin baskısı sonradan okunamaz.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
 
             if (!readability.canSave) {

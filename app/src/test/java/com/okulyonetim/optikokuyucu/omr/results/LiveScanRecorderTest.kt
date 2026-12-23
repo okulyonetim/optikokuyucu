@@ -7,6 +7,7 @@ import com.okulyonetim.optikokuyucu.omr.bubble.QuestionState
 import com.okulyonetim.optikokuyucu.omr.markgrid.MarkGridReadResult
 import com.okulyonetim.optikokuyucu.omr.template.StandardOmrTemplate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveScanRecorderTest {
@@ -36,16 +37,12 @@ class LiveScanRecorderTest {
             sourceHeight = 540
         )
 
-        val record = recorder.record(
-            template = template,
-            result = live,
-            id = "fixed-id",
-            capturedAtEpochMs = 1234L
-        )
+        val record = recorder.record(template = template, result = live)
 
         assertEquals(1, repository.saved.size)
         assertEquals(record, repository.saved.single())
-        assertEquals("fixed-id", record.id)
+        assertTrue(record.id.isNotBlank())
+        assertEquals(ScanSource.LIVE_CAMERA, record.source)
         assertEquals(template.id, record.templateId)
         assertEquals(template.version, record.templateVersion)
         assertEquals(0.91, record.pageConfidence ?: 0.0, 0.001)

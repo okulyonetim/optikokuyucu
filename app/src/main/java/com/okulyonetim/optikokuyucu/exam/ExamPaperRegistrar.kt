@@ -6,36 +6,98 @@ import com.okulyonetim.optikokuyucu.student.StudentNumber
 import com.okulyonetim.optikokuyucu.student.StudentRosterRepository
 import com.okulyonetim.optikokuyucu.student.StudentSchoolIdentity
 
+/** Student identity a scan was matched to: roster first, then the exam's own participant list. */
+data class ResolvedPaperIdentity(
+    val studentNumber: String,
+    val studentName: String,
+    val className: String,
+    val bookletCode: String
+)
+
 /** Associates an immutable raw ScanRecord with one offline exam. */
 class ExamPaperRegistrar(
     private val examRepository: ExamRepository,
     private val studentRepository: StudentRosterRepository? = null
 ) {
+    /**
+     * Papers of the same student that are already in the exam. The camera, gallery import and the
+     * final registration all ask this one question, so a number shared by an İlkokul and an Ortaokul
+     * student is never treated as the same person in one place and as two people in another.
+     */
+    fun existingPapers(exam: Exam, record: ScanRecord): List<ExamPaperLink> =
+        existingPapers(exam, record.id, resolveIdentity(exam, record))
+
     fun register(
         examId: String,
         record: ScanRecord,
         linkedAtEpochMs: Long = System.currentTimeMillis(),
-        replaceScanRecordId: String? = null
-    ): Exam {
-        val exam = requireNotNull(examRepository.load(examId)) { "Sınav bulunamadı." }
+        replaceScanRecordIds: Collection<String> = emptyList()
+    ): Exam = examRepository.update(examId) { exam ->
         require(record.templateId == exam.templateSelection.templateId) {
             "Tarama sınavın optik formuyla eşleşmiyor."
         }
         require(record.templateVersion == exam.templateSelection.templateVersion) {
             "Tarama sınavın optik form sürümüyle eşleşmiyor."
         }
-        if (replaceScanRecordId != null) {
-            require(replaceScanRecordId != record.id) { "Yeni tarama eski kayıtla aynı kimliği kullanamaz." }
-            requireNotNull(exam.paperForScan(replaceScanRecordId)) {
+        require(record.id !in replaceScanRecordIds) { "Yeni tarama eski kayıtla aynı kimliği kullanamaz." }
+        replaceScanRecordIds.forEach { oldId ->
+            requireNotNull(exam.paperForScan(oldId)) {
                 "Güncellenecek eski öğrenci kağıdı sınavda bulunamadı."
             }
         }
 
-        val bindings = OmrRecognitionBindingsResolver.fromRecord(record)
+        val identity = resolveIdentity(exam, record)
+
+        // UI duplicate kontrolü atlanmış, eski bir sürümden gelmiş veya numara biçimi 088/88 gibi
+        // değişmiş olsa bile kayıt katmanında aynı öğrenci için ikinci sonuç oluşturulamaz.
+        val duplicates = existingPapers(exam, record.id, identity)
+            .filterNot { it.scanRecordId in replaceScanRecordIds }
+        require(duplicates.isEmpty()) {
+            val label = identity.studentName.ifBlank {
+                StudentNumber.normalize(identity.studentNumber).takeIf { it.isNotBlank() }
+                    ?.let { "Öğrenci no $it" }
+                    ?: "Bu öğrenci"
+            }
+            "$label için bu sınavda zaten bir sonuç kayıtlı. Yeni okuma için mevcut sonucu güncelleyin."
+        }
+
         val previous = exam.paperForScan(record.id)
-        val detectedNumber = bindings.studentNumber(record).orEmpty()
+        val link = if (previous == null) {
+            ExamPaperLink(
+                scanRecordId = record.id,
+                studentName = identity.studentName,
+                studentNumber = identity.studentNumber,
+                className = identity.className,
+                bookletCode = identity.bookletCode,
+                linkedAtEpochMs = linkedAtEpochMs
+            )
+        } else {
+            previous.copy(
+                studentName = previous.studentName.ifBlank { identity.studentName },
+                studentNumber = previous.studentNumber.ifBlank { identity.studentNumber },
+                className = previous.className.ifBlank { identity.className },
+                bookletCode = previous.bookletCode.ifBlank { identity.bookletCode }
+            )
+        }
+        replaceScanRecordIds.fold(exam) { current, oldId -> current.withoutPaper(oldId) }.withPaper(link)
+    }
+
+    private fun existingPapers(
+        exam: Exam,
+        recordId: String,
+        identity: ResolvedPaperIdentity
+    ): List<ExamPaperLink> = ExamPaperDeduplication.matchingPapers(
+        exam = exam,
+        studentNumber = identity.studentNumber,
+        className = identity.className,
+        studentName = identity.studentName
+    ).filterNot { it.scanRecordId == recordId }
+
+    private fun resolveIdentity(exam: Exam, record: ScanRecord): ResolvedPaperIdentity {
+        val bindings = OmrRecognitionBindingsResolver.fromRecord(record)
+        // Shown and stored the way the school writes it: "999", not the filled-in "000999".
+        val detectedNumber = StudentNumber.normalize(bindings.studentNumber(record).orEmpty())
         val detectedClass = bindings.classCode(record).orEmpty()
-        val detectedBooklet = bindings.booklet(record).orEmpty()
         val normalizedNumber = StudentNumber.normalize(detectedNumber)
         val detectedGrade = StudentSchoolIdentity.gradeLevelFromClassName(detectedClass)
 
@@ -67,56 +129,13 @@ class ExamPaperRegistrar(
             }
         }
 
-        val resolvedNumber = rosterStudent?.studentNumber
-            ?: participant?.studentNumber
-            ?: detectedNumber
-        val resolvedName = rosterStudent?.fullName
-            ?: participant?.studentName
-            ?: ""
-        val resolvedClass = rosterStudent?.className?.takeIf { it.isNotBlank() }
-            ?: participant?.className?.takeIf { it.isNotBlank() }
-            ?: detectedClass
-
-        // UI duplicate kontrolü atlanmış, eski bir sürümden gelmiş veya numara biçimi 088/88 gibi
-        // değişmiş olsa bile kayıt katmanında aynı öğrenci için ikinci sonuç oluşturulamaz.
-        val duplicatePapers = ExamPaperDeduplication.matchingPapers(
-            exam = exam,
-            studentNumber = resolvedNumber,
-            className = resolvedClass,
-            studentName = resolvedName
-        ).filterNot { existing ->
-            existing.scanRecordId == record.id || existing.scanRecordId == replaceScanRecordId
-        }
-        require(replaceScanRecordId != null || duplicatePapers.isEmpty()) {
-            val identity = resolvedName.ifBlank {
-                StudentNumber.normalize(resolvedNumber).takeIf { it.isNotBlank() }
-                    ?.let { "Öğrenci no $it" }
-                    ?: "Bu öğrenci"
-            }
-            "$identity için bu sınavda zaten bir sonuç kayıtlı. Yeni okuma için mevcut sonucu güncelleyin."
-        }
-
-        val link = if (previous == null) {
-            ExamPaperLink(
-                scanRecordId = record.id,
-                studentName = resolvedName,
-                studentNumber = resolvedNumber,
-                className = resolvedClass,
-                bookletCode = detectedBooklet,
-                linkedAtEpochMs = linkedAtEpochMs
-            )
-        } else {
-            previous.copy(
-                studentName = previous.studentName.ifBlank { resolvedName },
-                studentNumber = previous.studentNumber.ifBlank { resolvedNumber },
-                className = previous.className.ifBlank { resolvedClass },
-                bookletCode = previous.bookletCode.ifBlank { detectedBooklet }
-            )
-        }
-
-        val baseExam = replaceScanRecordId?.let(exam::withoutPaper) ?: exam
-        val updated = ExamPaperDeduplication.collapse(baseExam.withPaper(link))
-        examRepository.save(updated)
-        return updated
+        return ResolvedPaperIdentity(
+            studentNumber = rosterStudent?.studentNumber ?: participant?.studentNumber ?: detectedNumber,
+            studentName = rosterStudent?.fullName ?: participant?.studentName ?: "",
+            className = rosterStudent?.className?.takeIf { it.isNotBlank() }
+                ?: participant?.className?.takeIf { it.isNotBlank() }
+                ?: detectedClass,
+            bookletCode = bindings.booklet(record).orEmpty()
+        )
     }
 }

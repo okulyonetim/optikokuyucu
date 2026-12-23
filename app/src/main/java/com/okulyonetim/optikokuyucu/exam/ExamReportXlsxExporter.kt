@@ -58,7 +58,7 @@ object ExamReportXlsxExporter {
             "Doğru",
             "Yanlış",
             "Boş",
-            "Çift İşaret",
+            "Çift İşaret (yanlışa dahil)",
             "Şüpheli",
             "Anahtarsız",
             "Net",
@@ -100,7 +100,7 @@ object ExamReportXlsxExporter {
             append(optionalNumberCell(16, excelRow, row.overallRank?.toDouble()))
             append(optionalNumberCell(17, excelRow, row.classRank?.toDouble()))
             append(inlineStringCell(18, excelRow, statusLabel(row.status)))
-            append(inlineStringCell(19, excelRow, examLessonDetailsText(row.lessons)))
+            append(inlineStringCell(19, excelRow, examLessonDetailsText(row.lessons, report.lessonNames)))
             append(inlineStringCell(20, excelRow, row.scoreNote))
             append(inlineStringCell(21, excelRow, row.scanRecordId))
             append("</row>")

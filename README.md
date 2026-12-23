@@ -4,7 +4,7 @@ Android üzerinde tamamen bağımsız çalışan, yüksek hızlı ve yüksek do�
 
 ## Durum
 
-Uygulama sınav oluşturma, form tasarlama, kamera/galeri ile okuma, puanlama, raporlama (CSV, Excel, PDF), soru analizi ve Okul Yönetim ile eşitleme özelliklerini içerir. Temel ilke değişmedi: önce güvenilir ve düşük gecikmeli OMR motoru.
+Uygulama sınav oluşturma, form tasarlama, kamera/galeri ile okuma, puanlama, raporlama (CSV, Excel, PDF), kontrol listesi, soru analizi, kazanım raporu, öğrenci gelişim grafiği, telefon yedeği ve Okul Yönetim ile eşitleme özelliklerini içerir. Temel ilke değişmedi: önce güvenilir ve düşük gecikmeli OMR motoru.
 
 ## Teknoloji tabanı
 

@@ -279,4 +279,18 @@ data class GalleryOmrResult(
     val markerCount: Int get() = detection.detectedMarkers.size
     val registrationReady: Boolean get() = detection.canonicalRegistration != null
     val rectificationReady: Boolean get() = canonicalWidth > 0 && canonicalHeight > 0
+
+    /** Same gate as the live camera: the four corners exist but do not fit this form's geometry. */
+    val formMismatch: Boolean get() = detection.canonicalRegistration?.isReliable == false
+
+    /** Stops an import whose answers would be sampled next to the bubbles instead of inside them. */
+    fun requireReadable() {
+        require(rectificationReady) {
+            "Dört köşe işareti birlikte bulunamadı. Kağıdın dört köşesinin de görüntüde olduğundan emin olun."
+        }
+        require(!formMismatch) {
+            "Kağıt bu optik formla eşleşmiyor. Doğru formu seçtiğinizden ve kağıdın düz olduğundan emin olun."
+        }
+        require(bubbleResult.questions.isNotEmpty()) { "Soru sonucu bulunamadı." }
+    }
 }

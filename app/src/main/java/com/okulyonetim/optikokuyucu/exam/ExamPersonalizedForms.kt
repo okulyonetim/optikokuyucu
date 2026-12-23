@@ -10,6 +10,8 @@ import com.okulyonetim.optikokuyucu.omr.designer.DesignerTextElement
 import com.okulyonetim.optikokuyucu.omr.designer.NumericGridComponent
 import com.okulyonetim.optikokuyucu.omr.designer.SingleChoiceComponent
 import com.okulyonetim.optikokuyucu.omr.template.OmrRecognitionBindingsResolver
+import com.okulyonetim.optikokuyucu.text.TurkishText
+import com.okulyonetim.optikokuyucu.student.StudentNumber
 
 object ExamPersonalizedForms {
     fun pages(exam: Exam, document: DesignerDocument): List<DesignerPdfPageData> {
@@ -114,8 +116,8 @@ object ExamPersonalizedForms {
             .filterIsInstance<NumericGridComponent>()
             .firstOrNull { component ->
                 component.id.startsWith("number-") ||
-                    component.label.lowercase().let { label ->
-                        "öğrenci" in label && ("no" in label || "numara" in label)
+                    TurkishText.searchKey(component.label).let { label ->
+                        "ogrenci" in label && ("no" in label || "numara" in label)
                     }
             }
 
@@ -123,9 +125,14 @@ object ExamPersonalizedForms {
         participant: ExamParticipant,
         grid: NumericGridComponent
     ): String? {
-        val digits = participant.studentNumber.filter(Char::isDigit)
+        val digits = StudentNumber.normalize(participant.studentNumber)
         if (digits.isBlank()) return null
-        return digits.takeLast(grid.digits).padStart(grid.digits, '0')
+        // Cutting 1412 down to 412 would print another student's number on the form.
+        require(digits.length <= grid.digits) {
+            "${participant.studentName} (No $digits) numarası formdaki ${grid.digits} haneli alana sığmıyor. " +
+                "Formdaki numara alanının hane sayısını artırın."
+        }
+        return digits.padStart(grid.digits, '0')
     }
 
     private data class BookletPlan(

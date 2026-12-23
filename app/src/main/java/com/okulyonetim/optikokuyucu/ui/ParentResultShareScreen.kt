@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -24,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,21 +35,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.okulyonetim.optikokuyucu.exam.ExamReport
-import com.okulyonetim.optikokuyucu.exam.ExamReportBuilder
 import com.okulyonetim.optikokuyucu.exam.ExamReportPdfExporter
 import com.okulyonetim.optikokuyucu.exam.ExamReportRow
-import com.okulyonetim.optikokuyucu.exam.FileExamRepository
-import com.okulyonetim.optikokuyucu.exam.examLessonDisplayName
-import com.okulyonetim.optikokuyucu.omr.results.FileScanRecordRepository
-import com.okulyonetim.optikokuyucu.omr.scoring.FileAnswerKeyRepository
 import com.okulyonetim.optikokuyucu.student.FileStudentRosterRepository
 import com.okulyonetim.optikokuyucu.student.StudentNumber
 import com.okulyonetim.optikokuyucu.student.StudentRosterEntry
 import com.okulyonetim.optikokuyucu.student.StudentSchoolIdentity
+import com.okulyonetim.optikokuyucu.text.TurkishText
+import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.io.File
 import java.util.Locale
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private data class ParentShareItem(
     val row: ExamReportRow,
@@ -60,21 +58,26 @@ private data class ParentShareItem(
 fun ParentResultShareScreen(examId: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val appContext = context.applicationContext
-    val examRepository = remember(context) { FileExamRepository(appContext) }
-    val scanRepository = remember(context) { FileScanRecordRepository(appContext) }
-    val keyRepository = remember(context) { FileAnswerKeyRepository(appContext) }
-    val rosterRepository = remember(context) { FileStudentRosterRepository(appContext) }
-    val exam = remember(examId) { examRepository.load(examId) }
-    val report = remember(examId, exam) {
-        exam?.let { ExamReportBuilder.build(it, scanRepository.list(), keyRepository.list()) }
+    val workspaceState = rememberExamWorkspace(examId)
+    val exam = workspaceState.workspace?.exam
+    val report = workspaceState.workspace?.report
+    val roster by produceState<List<StudentRosterEntry>>(emptyList(), examId) {
+        value = withContext(Dispatchers.IO) { FileStudentRosterRepository(appContext).list() }
     }
-    val roster = remember { rosterRepository.list() }
     var selectedClass by remember { mutableStateOf<String?>(null) }
     var includeScore by remember { mutableStateOf(true) }
     var includeRank by remember { mutableStateOf(true) }
     var includeDyb by remember { mutableStateOf(false) }
     var includeLessons by remember { mutableStateOf(true) }
     var status by remember { mutableStateOf("") }
+
+    if (!workspaceState.loaded) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            ProductTopBar(title = "Velilere Sonuç Gönder", leadingText = "‹", onLeadingClick = onBack)
+            ProductLoadingState("Sonuçlar hazırlanıyor…")
+        }
+        return
+    }
 
     if (exam == null || report == null) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -87,7 +90,7 @@ fun ParentResultShareScreen(examId: String, onBack: () -> Unit) {
     val shareItems = remember(report, roster) {
         report.rows.map { row -> ParentShareItem(row, findRosterEntry(row, roster)) }
     }
-    val classes = shareItems.map { it.row.className }.filter(String::isNotBlank).distinct().sorted()
+    val classes = shareItems.map { it.row.className }.filter(String::isNotBlank).distinct().sortedWith(TurkishText.CLASS_ORDER)
     val filtered = shareItems.filter { selectedClass == null || it.row.className == selectedClass }
     val phoneReady = filtered.count { !it.roster?.guardianPhone.isNullOrBlank() }
 
@@ -249,7 +252,7 @@ private fun ParentResultCard(
     val row = item.row
     val roster = item.roster
     val message = remember(row, roster, includeScore, includeRank, includeDyb, includeLessons) {
-        composeParentMessage(examName, row, roster, includeScore, includeRank, includeDyb, includeLessons)
+        composeParentMessage(examName, report, row, roster, includeScore, includeRank, includeDyb, includeLessons)
     }
     val phone = roster?.guardianPhone.orEmpty()
     val ready = phone.isNotBlank()
@@ -350,6 +353,7 @@ private fun findRosterEntry(row: ExamReportRow, roster: List<StudentRosterEntry>
 
 private fun composeParentMessage(
     examName: String,
+    report: ExamReport,
     row: ExamReportRow,
     roster: StudentRosterEntry?,
     includeScore: Boolean,
@@ -376,7 +380,7 @@ private fun composeParentMessage(
         append(" · ")
         append(
             row.lessons.joinToString(" | ") { lesson ->
-                "${examLessonDisplayName(lesson.lessonId)} ${parentNumber(lesson.net)} net"
+                "${report.lessonName(lesson.lessonId)} ${parentNumber(lesson.net)} net"
             }
         )
     }

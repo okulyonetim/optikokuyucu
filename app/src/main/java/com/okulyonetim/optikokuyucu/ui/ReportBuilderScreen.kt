@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -26,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,19 +39,18 @@ import androidx.core.content.res.ResourcesCompat
 import com.okulyonetim.optikokuyucu.R
 import com.okulyonetim.optikokuyucu.exam.ConfiguredExamReport
 import com.okulyonetim.optikokuyucu.exam.ConfiguredExamReportExporter
+import com.okulyonetim.optikokuyucu.exam.Exam
 import com.okulyonetim.optikokuyucu.exam.ExamReport
-import com.okulyonetim.optikokuyucu.exam.ExamReportBuilder
 import com.okulyonetim.optikokuyucu.exam.ExamReportRow
 import com.okulyonetim.optikokuyucu.exam.ExamScoringType
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
 import com.okulyonetim.optikokuyucu.exam.ReportColumn
 import com.okulyonetim.optikokuyucu.exam.ReportPageOrientation
-import com.okulyonetim.optikokuyucu.exam.examLessonDisplayName
-import com.okulyonetim.optikokuyucu.omr.results.FileScanRecordRepository
-import com.okulyonetim.optikokuyucu.omr.scoring.FileAnswerKeyRepository
-import java.util.Locale
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class BuilderReportType(val label: String, val description: String) {
     EXAM("Sınav Raporu", "Genel sınav, sınıf ve ders sonuçları"),
@@ -80,10 +79,17 @@ fun ReportBuilderScreen(
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
-    val examRepository = remember(context) { FileExamRepository(appContext) }
-    val scanRepository = remember(context) { FileScanRecordRepository(appContext) }
-    val keyRepository = remember(context) { FileAnswerKeyRepository(appContext) }
-    val exams = remember { examRepository.list() }
+    val loadedExams by produceState<List<Exam>?>(null) {
+        value = withContext(Dispatchers.IO) { FileExamRepository(appContext).list() }
+    }
+    val exams = loadedExams
+    if (exams == null) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            ProductTopBar(title = "Rapor Oluştur", leadingText = "‹", onLeadingClick = onBack)
+            ProductLoadingState("Sınavlar yükleniyor…")
+        }
+        return
+    }
 
     var selectedExamId by remember(initialExamId, exams) {
         mutableStateOf(initialExamId?.takeIf { id -> exams.any { it.id == id } })
@@ -136,13 +142,14 @@ fun ReportBuilderScreen(
             .onFailure { error -> status = "Excel oluşturulamadı: ${error.message ?: error.javaClass.simpleName}" }
     }
 
-    val selectedExam = selectedExamId?.let(examRepository::load)
-    val report = remember(selectedExam, selectedExamId) {
-        selectedExam?.let { exam ->
-            ExamReportBuilder.build(exam, scanRepository.list(), keyRepository.list())
-        }
+    val selectedExam = exams.firstOrNull { it.id == selectedExamId }
+    val report by produceState<ExamReport?>(null, selectedExamId) {
+        value = null
+        val id = selectedExamId ?: return@produceState
+        value = withContext(Dispatchers.IO) { ExamWorkspace.load(appContext, id)?.report }
     }
-    val classes = report?.rows.orEmpty().map { it.className }.filter(String::isNotBlank).distinct().sorted()
+    val classes = report?.rows.orEmpty().map { it.className }.filter(String::isNotBlank).distinct()
+        .sortedWith(TurkishText.CLASS_ORDER)
     val lessonIds = report?.rows.orEmpty().flatMap { it.lessons }.map { it.lessonId }.distinct()
     val configuredRows = remember(report, reportType, selectedClasses, selectedStudents, sort) {
         report?.rows.orEmpty()
@@ -267,7 +274,7 @@ fun ReportBuilderScreen(
 
 @Composable
 private fun ExamSelectionStep(
-    exams: List<com.okulyonetim.optikokuyucu.exam.Exam>,
+    exams: List<Exam>,
     selectedId: String?,
     onSelect: (String) -> Unit
 ) {
@@ -420,7 +427,7 @@ private fun ReportCustomizeStep(
                             FilterChip(
                                 selected = lessonId in selectedLessons,
                                 onClick = { onLessonsChanged(selectedLessons.toggle(lessonId)) },
-                                label = { Text(examLessonDisplayName(lessonId), fontSize = OptikTextSize.micro) }
+                                label = { Text(report?.lessonName(lessonId).orEmpty(), fontSize = OptikTextSize.micro) }
                             )
                         }
                     }
@@ -576,7 +583,7 @@ private fun ReportPreviewStep(
                         } else if (config.selectedLessonIds.isEmpty()) {
                             "Ders kapsamı: tüm dersler · Her ders D/Y/B/Net · En sonda Toplam D/Y/B/Net"
                         } else {
-                            "Ders kapsamı: ${config.selectedLessonIds.joinToString { examLessonDisplayName(it) }} · En sonda Toplam"
+                            "Ders kapsamı: ${config.selectedLessonIds.joinToString { config.report.lessonName(it) }} · En sonda Toplam"
                         },
                         fontSize = OptikTextSize.micro,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -652,12 +659,12 @@ private fun sortRows(rows: List<ExamReportRow>, sort: BuilderSort): List<ExamRep
         compareByDescending<ExamReportRow> { it.points ?: Double.NEGATIVE_INFINITY }
             .thenByDescending { it.net ?: Double.NEGATIVE_INFINITY }
             .thenByDescending { it.correct ?: Int.MIN_VALUE }
-            .thenBy { it.studentName }
+            .thenBy(TurkishText.ORDER) { it.studentName }
     )
-    BuilderSort.NET_DESC -> rows.sortedWith(compareByDescending<ExamReportRow> { it.net ?: Double.NEGATIVE_INFINITY }.thenBy { it.studentName })
-    BuilderSort.NAME -> rows.sortedBy { it.studentName.lowercase(Locale.forLanguageTag("tr-TR")) }
+    BuilderSort.NET_DESC -> rows.sortedWith(compareByDescending<ExamReportRow> { it.net ?: Double.NEGATIVE_INFINITY }.thenBy(TurkishText.ORDER) { it.studentName })
+    BuilderSort.NAME -> rows.sortedWith(compareBy(TurkishText.ORDER) { it.studentName })
     BuilderSort.NUMBER -> rows.sortedWith(compareBy<ExamReportRow> { it.studentNumber.toIntOrNull() ?: Int.MAX_VALUE }.thenBy { it.studentNumber })
-    BuilderSort.CLASS_SCORE -> rows.sortedWith(compareBy<ExamReportRow> { it.className }.thenByDescending { it.points ?: Double.NEGATIVE_INFINITY })
+    BuilderSort.CLASS_SCORE -> rows.sortedWith(compareBy<ExamReportRow, String>(TurkishText.CLASS_ORDER) { it.className }.thenByDescending { it.points ?: Double.NEGATIVE_INFINITY })
 }
 
 private fun reportFileName(examName: String, extension: String): String {

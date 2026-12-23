@@ -16,6 +16,7 @@ import com.okulyonetim.optikokuyucu.school.SchoolUserProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import com.okulyonetim.optikokuyucu.school.SchoolExamCloudSyncResult
 
 data class SchoolAccountUi(
     val profile: SchoolUserProfile,
@@ -57,16 +58,20 @@ fun SchoolPortalGate(content: @Composable () -> Unit) {
         "${result.importedStudents} öğrenci Okul Yönetim ile eşitlendi"
     }
 
-    suspend fun syncCloud(force: Boolean): String = withContext(Dispatchers.IO) {
-        val result = manager.syncExamsAndResults(force)
-            ?: return@withContext cloudStatus.ifBlank { "Sınav verileri güncel" }
-        when {
+    fun describe(result: SchoolExamCloudSyncResult?): String {
+        if (result == null) return cloudStatus.ifBlank { "Sınav verileri güncel" }
+        return when {
             result.failures.isNotEmpty() -> "${result.syncedStudentResults} sonuç gönderildi · ${result.failures.size} hata"
             result.skippedWithoutStudentIdentity > 0 ->
                 "${result.syncedStudentResults} sonuç gönderildi · ${result.skippedWithoutStudentIdentity} eşleşmeyen kağıt cihazda kaldı"
             result.skippedWithoutPermission > 0 -> "${result.syncedStudentResults} sonuç gönderildi · bazı bulut işlemleri için yetki yok"
             else -> "${result.syncedStudentResults} öğrenci sonucu Okul Yönetim'e gönderildi"
         }
+    }
+
+    suspend fun syncCloud(force: Boolean): String {
+        val result = withContext(Dispatchers.IO) { manager.syncExamsAndResults(force) }
+        return describe(result)
     }
 
     LaunchedEffect(profile?.uid) {
@@ -103,19 +108,20 @@ fun SchoolPortalGate(content: @Composable () -> Unit) {
         runCatching {
             withContext(Dispatchers.IO) { manager.refreshExamCatalog() }
         }
-        runCatching { syncCloud(force = true) }
+        // Only exams that changed since their last upload are sent; the button in Ayarlar sends all.
+        runCatching { syncCloud(force = false) }
             .onSuccess { cloudStatus = it }
             .onFailure { cloudStatus = "Bulut senkronu bekliyor · internet geldiğinde tekrar denenecek" }
     }
 
-    // Local OMR work remains offline-first. This loop computes a local fingerprint every 10 seconds;
-    // Firestore is contacted only when an owned exam, paper, scan result, answer key or sharing flag changed.
+    // Local OMR work remains offline-first. An idle check only compares a counter in memory; disk and
+    // Firestore are touched after an exam, paper, correction or answer key has really changed.
     LaunchedEffect(profile?.uid, Unit) {
         if (profile == null) return@LaunchedEffect
         while (true) {
             delay(10_000)
-            runCatching { syncCloud(force = false) }
-                .onSuccess { cloudStatus = it }
+            runCatching { withContext(Dispatchers.IO) { manager.syncExamsAndResultsIfDue() } }
+                .onSuccess { result -> if (result != null) cloudStatus = describe(result) }
                 .onFailure { cloudStatus = "Bulut senkronu bekliyor · çevrimdışı" }
         }
     }

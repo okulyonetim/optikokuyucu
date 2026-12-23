@@ -19,7 +19,20 @@ data class OmrDecisionThresholds(
     val doubleMarkScore: Double,
     val doubleGap: Double,
     val confidentGap: Double
-)
+) {
+    /**
+     * Below [minMarkScore] a mark is not strong enough to be accepted, but one bubble standing out
+     * clearly from its neighbours is not an empty row either: it is a faint or half-erased mark that
+     * a person has to look at. Printed outlines, blur and dirt raise all bubbles of a row together,
+     * which is why the gap to the runner-up decides and not the score alone.
+     */
+    fun isFaintMark(bestScore: Double, gap: Double, floorRatio: Double): Boolean =
+        bestScore < minMarkScore && bestScore >= minMarkScore * floorRatio && gap >= FAINT_MARK_GAP
+
+    private companion object {
+        const val FAINT_MARK_GAP = 0.045
+    }
+}
 
 object OmrSensitivityPolicy {
     fun thresholds(sensitivity: OmrSensitivity): OmrDecisionThresholds = when (sensitivity) {

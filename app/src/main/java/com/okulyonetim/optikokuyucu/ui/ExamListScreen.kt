@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -29,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,21 +42,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.okulyonetim.optikokuyucu.exam.Exam
 import com.okulyonetim.optikokuyucu.exam.ExamStatus
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
+import com.okulyonetim.optikokuyucu.school.ExamCloudDeletion
+import com.okulyonetim.optikokuyucu.school.ExamDeletionService
 import com.okulyonetim.optikokuyucu.school.SchoolContentAccess
 import com.okulyonetim.optikokuyucu.school.SchoolExamCatalogStore
 import com.okulyonetim.optikokuyucu.school.SchoolExamListItem
 import com.okulyonetim.optikokuyucu.school.SchoolPortalManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.okulyonetim.optikokuyucu.text.TurkishText
+import com.okulyonetim.optikokuyucu.ui.theme.OptikBorder
+import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
-import com.okulyonetim.optikokuyucu.ui.theme.OptikBorder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class ExamListFilter { ALL, READ, WAITING }
 private enum class ExamListSubScreen { LIST, EDIT, REPORT, PARENT_SHARE }
@@ -78,7 +82,8 @@ fun ExamListScreen(
     val feedback = LocalAppFeedback.current
     val scope = rememberCoroutineScope()
 
-    var localExams by remember { mutableStateOf(repository.list()) }
+    var localExams by remember { mutableStateOf<List<Exam>>(emptyList()) }
+    var loaded by remember { mutableStateOf(false) }
     var cloudCatalog by remember { mutableStateOf(catalogStore.list()) }
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(ExamListFilter.ALL) }
@@ -92,10 +97,17 @@ fun ExamListScreen(
         SchoolContentAccess.mergeExamItems(localExams, cloudCatalog, profile)
     }
 
-    fun refreshLocal() {
-        localExams = repository.list()
+    suspend fun loadLocal() {
+        localExams = withContext(Dispatchers.IO) { repository.list() }
         cloudCatalog = catalogStore.list()
+        loaded = true
     }
+
+    fun refreshLocal() {
+        scope.launch { loadLocal() }
+    }
+
+    LaunchedEffect(profile?.uid) { loadLocal() }
 
     fun returnToList() {
         actionExamId = null
@@ -113,10 +125,9 @@ fun ExamListScreen(
                     examId = id,
                     onBack = ::returnToList,
                     onSaved = {
-                        manager.invalidateCloudSync()
                         returnToList()
                         scope.launch {
-                            runCatching { withContext(Dispatchers.IO) { manager.syncExamsAndResults(force = true) } }
+                            runCatching { withContext(Dispatchers.IO) { manager.syncExamsAndResults() } }
                         }
                     }
                 )
@@ -149,15 +160,14 @@ fun ExamListScreen(
         val local = item.localExam
         if (local != null) {
             runCatching {
-                repository.save(local.copy(isPublic = next))
-                manager.invalidateCloudSync()
+                repository.update(local.id) { it.copy(isPublic = next) }
             }.onSuccess {
                 refreshLocal()
                 feedback.success(if (next) "Sınav herkese açıldı." else "Sınav özel yapıldı.")
                 scope.launch {
                     runCatching {
                         withContext(Dispatchers.IO) {
-                            manager.syncExamsAndResults(force = true)
+                            manager.syncExamsAndResults()
                             manager.refreshExamCatalog()
                         }
                     }.onSuccess { refreshLocal() }
@@ -187,24 +197,19 @@ fun ExamListScreen(
             feedback.warning("Bu sınavı silme yetkiniz yok.")
             return
         }
-        runCatching {
-            local?.let { repository.delete(it.id) }
-            manager.invalidateCloudSync()
-        }.onFailure {
-            feedback.error(it.message ?: "Sınav silinemedi.")
-            return
-        }
-        localExams = repository.list()
-        cloudCatalog = cloudCatalog.filterNot { it.id == item.summary.id }
-        feedback.success("Sınav silindi.")
         scope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) { manager.deleteExamCloudCopy(item.summary.id) }
-            }.onSuccess {
-                cloudCatalog = catalogStore.list()
-            }.onFailure {
-                feedback.warning("Sınav cihazdan silindi; bulut silme işlemi internet geldiğinde yeniden denenebilir.")
+            val outcome = runCatching {
+                withContext(Dispatchers.IO + NonCancellable) { ExamDeletionService(appContext).delete(item.summary.id) }
             }
+            loadLocal()
+            outcome.onSuccess { cloud ->
+                cloudCatalog = cloudCatalog.filterNot { it.id == item.summary.id }
+                if (cloud == ExamCloudDeletion.QUEUED) {
+                    feedback.warning("Sınav telefondan silindi. Bulut kopyası internet gelince otomatik silinecek.")
+                } else {
+                    feedback.success("Sınav silindi.")
+                }
+            }.onFailure { feedback.error(it.message ?: "Sınav silinemedi.") }
         }
     }
 
@@ -217,7 +222,7 @@ fun ExamListScreen(
                 Text(
                     buildString {
                         append("${item.summary.name} kalıcı olarak silinecek.")
-                        if (paperCount > 0) append(" Bu sınava bağlı $paperCount öğrenci sonucu da sınav listesinden kaldırılacak.")
+                        if (paperCount > 0) append(" $paperCount öğrenci kağıdı, görüntüleri ve cevap anahtarları da silinecek.")
                     }
                 )
             },
@@ -234,15 +239,11 @@ fun ExamListScreen(
     }
 
     val allItems = currentItems()
-    val normalizedQuery = query.trim().lowercase()
     val filtered = allItems.filter { item ->
         val summary = item.summary
         val exam = item.localExam
-        val matchesQuery = normalizedQuery.isBlank() ||
-            summary.name.lowercase().contains(normalizedQuery) ||
-            summary.schoolName.lowercase().contains(normalizedQuery) ||
-            exam?.folderName?.lowercase()?.contains(normalizedQuery) == true ||
-            summary.ownerName.lowercase().contains(normalizedQuery)
+        val matchesQuery = listOfNotNull(summary.name, summary.schoolName, exam?.folderName, summary.ownerName)
+            .any { TurkishText.matches(it, query) }
         val matchesFilter = when (filter) {
             ExamListFilter.ALL -> true
             ExamListFilter.READ -> exam?.status == ExamStatus.READ
@@ -316,7 +317,9 @@ fun ExamListScreen(
                 ) { filter = ExamListFilter.WAITING }
             }
 
-            if (filtered.isEmpty()) {
+            if (!loaded) {
+                ProductLoadingState("Sınavlar yükleniyor…")
+            } else if (filtered.isEmpty()) {
                 ProductEmptyState(
                     title = if (allItems.isEmpty()) "Henüz görünür sınav yok" else "Filtreye uygun sınav bulunamadı",
                     body = if (allItems.isEmpty()) "Yeni Sınav ile ilk sınavınızı oluşturabilirsiniz."

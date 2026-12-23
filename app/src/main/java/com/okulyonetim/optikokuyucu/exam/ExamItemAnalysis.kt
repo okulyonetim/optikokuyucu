@@ -35,21 +35,35 @@ data class AnalyzedPaper(
 
 const val MIN_PAPERS_FOR_DISCRIMINATION = 10
 
+/** Bir kitapçığın soru istatistikleri. Tek kitapçıklı sınavda [booklet] null'dır. */
+data class BookletItemAnalysis(
+    val booklet: String?,
+    val stats: List<ItemStat>
+)
+
 object ExamItemAnalysis {
-    /** Sınavdaki kâğıtları, kendi anahtarlarıyla eşleştirip soru bazlı istatistik üretir. */
+    /**
+     * Sınavdaki kâğıtları, kendi anahtarlarıyla eşleştirip soru bazlı istatistik üretir. A ve B
+     * kitapçığında 5. soru farklı sorulardır; bu yüzden her kitapçık ayrı değerlendirilir.
+     */
     fun analyze(
         exam: Exam,
         records: List<ScanRecord>,
         answerKeys: List<StoredAnswerKey>
-    ): List<ItemStat> {
+    ): List<BookletItemAnalysis> {
         val recordsById = records.associateBy { it.id }
-        val papers = exam.papers.mapNotNull { link ->
+        val papersByBooklet = exam.papers.mapNotNull { link ->
             val record = recordsById[link.scanRecordId] ?: return@mapNotNull null
             val stored = ExamPaperResolution.answerKey(exam.id, link, record, answerKeys)
                 ?: return@mapNotNull null
-            AnalyzedPaper(record.answers, stored.answerKey.answers)
-        }
-        return analyze(papers)
+            stored.variantValue to AnalyzedPaper(record.answers, stored.answerKey.answers)
+        }.groupBy({ it.first }, { it.second })
+        return papersByBooklet.entries
+            .sortedBy { it.key.orEmpty() }
+            .map { (booklet, papers) ->
+                BookletItemAnalysis(booklet.takeIf { papersByBooklet.size > 1 }, analyze(papers))
+            }
+            .filter { it.stats.isNotEmpty() }
     }
 
     fun analyze(papers: List<AnalyzedPaper>): List<ItemStat> {

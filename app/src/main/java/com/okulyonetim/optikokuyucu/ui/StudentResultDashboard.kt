@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.okulyonetim.optikokuyucu.exam.shortLessonName
 import com.okulyonetim.optikokuyucu.exam.StudentLessonResultPresentation
 import com.okulyonetim.optikokuyucu.exam.StudentResultPresentation
 import java.util.Locale
@@ -368,14 +369,3 @@ private fun ChartLegend(label: String, color: Color) {
 }
 
 private fun resultNumber(value: Double): String = String.format(Locale.forLanguageTag("tr-TR"), "%.1f", value)
-
-private fun shortLessonName(name: String): String = when {
-    name.startsWith("Türkçe", ignoreCase = true) -> "Tür"
-    name.startsWith("İnkılap", ignoreCase = true) -> "İnk"
-    name.startsWith("Din", ignoreCase = true) -> "Din"
-    name.startsWith("Yabancı", ignoreCase = true) -> "Yab"
-    name.startsWith("Matematik", ignoreCase = true) -> "Mat"
-    name.startsWith("Fen", ignoreCase = true) -> "Fen"
-    name.startsWith("Sosyal", ignoreCase = true) -> "Sos"
-    else -> name.take(5)
-}

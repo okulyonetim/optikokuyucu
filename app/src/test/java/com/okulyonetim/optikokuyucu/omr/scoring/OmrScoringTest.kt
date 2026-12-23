@@ -49,7 +49,7 @@ class OmrScoringTest {
         assertEquals(1, score.correctCount)
         assertEquals(2, score.wrongCount)
         assertEquals(1, score.blankCount)
-        assertEquals(0, score.doubleMarkCount)
+        assertEquals(1, score.doubleMarkCount)
         assertEquals(1, score.suspiciousCount)
         assertEquals(1, score.noKeyCount)
         assertEquals(2.0, score.totalPoints, 0.001)
@@ -94,7 +94,7 @@ class OmrScoringTest {
         )
 
         assertEquals(1, score.wrongCount)
-        assertEquals(0, score.doubleMarkCount)
+        assertEquals(1, score.doubleMarkCount)
         assertEquals(0, score.correctCount)
         assertEquals(-1.0, score.totalPoints, 0.001)
     }

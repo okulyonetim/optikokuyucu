@@ -50,4 +50,43 @@ class ScanImageCodecTest {
 
         assertTrue(runCatching { ScanImageCodec.decode(truncated) }.isFailure)
     }
+
+    @Test
+    fun compressedImageRoundTripsAndOldFilesStayReadable() {
+        val image = StoredScanImage("scan-7", 16, 8, ByteArray(128) { it.toByte() })
+
+        val compressed = ScanImageCodec.encode(image, InvertingCompressor)
+        val fromCompressed = ScanImageCodec.decode(compressed, InvertingCompressor)
+        val fromOldFormat = ScanImageCodec.decode(ScanImageCodec.encode(image), InvertingCompressor)
+
+        assertEquals("scan-7", fromCompressed.scanRecordId)
+        assertArrayEquals(image.luma, fromCompressed.luma)
+        assertArrayEquals(image.luma, fromOldFormat.luma)
+        assertTrue(
+            runCatching {
+                ScanImageCodec.decode(compressed.copyOf(compressed.size - 5), InvertingCompressor)
+            }.isFailure
+        )
+    }
+
+    @Test
+    fun fallsBackToLosslessWhenTheDeviceCannotCompress() {
+        val image = StoredScanImage("scan-8", 16, 8, ByteArray(128) { it.toByte() })
+        val unavailable = object : LumaCompressor {
+            override fun compress(luma: ByteArray, width: Int, height: Int): ByteArray? = null
+            override fun decompress(bytes: ByteArray, width: Int, height: Int): ByteArray = error("kullanılmamalı")
+        }
+
+        val encoded = ScanImageCodec.encode(image, unavailable)
+
+        assertArrayEquals(ScanImageCodec.encode(image), encoded)
+        assertArrayEquals(image.luma, ScanImageCodec.decode(encoded, unavailable).luma)
+    }
+
+    /** Stands in for WebP, which needs Android's Bitmap. */
+    private object InvertingCompressor : LumaCompressor {
+        override fun compress(luma: ByteArray, width: Int, height: Int): ByteArray = flip(luma)
+        override fun decompress(bytes: ByteArray, width: Int, height: Int): ByteArray = flip(bytes)
+        private fun flip(bytes: ByteArray) = ByteArray(bytes.size) { (255 - (bytes[it].toInt() and 0xFF)).toByte() }
+    }
 }

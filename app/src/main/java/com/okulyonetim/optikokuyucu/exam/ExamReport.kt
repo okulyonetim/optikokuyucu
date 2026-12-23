@@ -48,8 +48,11 @@ data class ExamReport(
     val schoolName: String,
     val generatedAtEpochMs: Long,
     val rows: List<ExamReportRow>,
-    val scoringType: ExamScoringType = ExamScoringType.NORMAL
+    val scoringType: ExamScoringType = ExamScoringType.NORMAL,
+    val lessonNames: ExamLessonNames = ExamLessonNames.Default
 ) {
+    fun lessonName(lessonId: String): String = lessonNames.nameOf(lessonId)
+
     val paperCount: Int get() = rows.size
     val scoredCount: Int get() = rows.count { it.status == ExamReportRowStatus.SCORED }
     val reviewRequiredCount: Int get() = rows.count { it.status == ExamReportRowStatus.REVIEW_REQUIRED }
@@ -74,7 +77,8 @@ object ExamReportBuilder {
         exam: Exam,
         records: List<ScanRecord>,
         answerKeys: List<StoredAnswerKey>,
-        generatedAtEpochMs: Long = System.currentTimeMillis()
+        generatedAtEpochMs: Long = System.currentTimeMillis(),
+        lessonNames: ExamLessonNames = ExamLessonNames.Default
     ): ExamReport {
         val recordsById = records.associateBy { it.id }
         val effectiveExam = ExamScoringInference.resolve(exam, records)
@@ -180,7 +184,8 @@ object ExamReportBuilder {
             schoolName = exam.schoolName,
             generatedAtEpochMs = generatedAtEpochMs,
             rows = rows,
-            scoringType = effectiveExam.scoringConfiguration.type
+            scoringType = effectiveExam.scoringConfiguration.type,
+            lessonNames = lessonNames
         )
     }
 
@@ -249,10 +254,13 @@ fun examLessonDisplayName(lessonId: String): String {
     }
 }
 
-fun examLessonDetailsText(lessons: List<ExamLessonScore>): String =
+fun examLessonDetailsText(
+    lessons: List<ExamLessonScore>,
+    names: ExamLessonNames = ExamLessonNames.Default
+): String =
     lessons.joinToString(" | ") { lesson ->
         buildString {
-            append(examLessonDisplayName(lesson.lessonId))
+            append(names.nameOf(lesson.lessonId))
             append(": D ").append(lesson.correct)
             append(" Y ").append(lesson.wrong)
             append(" B ").append(lesson.blank)
@@ -283,7 +291,7 @@ object ExamReportCsvExporter {
                 "Doğru",
                 "Yanlış",
                 "Boş",
-                "Çift İşaret",
+                "Çift İşaret (yanlışa dahil)",
                 "Şüpheli",
                 "Anahtarsız",
                 "Net",
@@ -318,7 +326,7 @@ object ExamReportCsvExporter {
                 row.overallRank?.toString().orEmpty(),
                 row.classRank?.toString().orEmpty(),
                 statusLabel(row.status),
-                examLessonDetailsText(row.lessons),
+                examLessonDetailsText(row.lessons, report.lessonNames),
                 row.scoreNote,
                 row.scanRecordId
             )

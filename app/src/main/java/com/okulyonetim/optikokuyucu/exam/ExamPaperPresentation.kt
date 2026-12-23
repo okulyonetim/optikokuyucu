@@ -9,18 +9,42 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 object ExamPaperMetadataEditor {
+    /** Other papers in the exam that already carry the identity the teacher is about to enter. */
+    fun conflictingPapers(
+        exam: Exam,
+        scanRecordId: String,
+        studentName: String,
+        className: String,
+        studentNumber: String
+    ): List<ExamPaperLink> = ExamPaperDeduplication.matchingPapers(
+        exam = exam,
+        studentNumber = studentNumber,
+        className = className,
+        studentName = studentName
+    ).filterNot { it.scanRecordId == scanRecordId }
+
+    /**
+     * Refuses to give two papers the same student. Saving such an exam used to drop the older paper
+     * without a word, because storage keeps one result per student. Replacing a paper is now a
+     * decision the teacher makes, passed in as [replaceScanRecordIds].
+     */
     fun update(
         exam: Exam,
         scanRecordId: String,
         studentName: String,
         className: String,
         studentNumber: String,
-        bookletCode: String
+        bookletCode: String,
+        replaceScanRecordIds: Collection<String> = emptyList()
     ): Exam {
         val previous = requireNotNull(exam.paperForScan(scanRecordId)) {
             "Bu tarama sınava bağlı değil."
         }
-        return exam.withPaper(
+        val conflicts = conflictingPapers(exam, scanRecordId, studentName, className, studentNumber)
+            .filterNot { it.scanRecordId in replaceScanRecordIds }
+        require(conflicts.isEmpty()) { "Bu öğrencinin sınavda başka bir kağıdı var." }
+        val base = replaceScanRecordIds.fold(exam) { current, oldId -> current.withoutPaper(oldId) }
+        return base.withPaper(
             previous.copy(
                 studentName = studentName.trim(),
                 className = className.trim(),
@@ -372,6 +396,8 @@ object ExamScoreEngine {
         val correct = evaluations.count { it.state == QuestionEvaluationState.CORRECT }
         val plainWrong = evaluations.count { it.state == QuestionEvaluationState.WRONG }
         val blank = evaluations.count { it.state == QuestionEvaluationState.BLANK }
+        // Double marks arrive as WRONG, so the count here stays zero unless a caller evaluates them
+        // separately; ExamReportRow.doubleMark carries the number shown to the teacher.
         val doubleMark = evaluations.count { it.state == QuestionEvaluationState.DOUBLE_MARK }
         val suspicious = evaluations.count { it.state == QuestionEvaluationState.SUSPICIOUS }
         val noKey = evaluations.count { it.state == QuestionEvaluationState.NO_KEY }
@@ -430,7 +456,6 @@ object ExamScoreEngine {
         MebLessonRule("sosyal", "Sosyal Bilgiler/Sosyal Bilimler", 3.0)
     )
 
-    private const val GENERAL_LESSON_ID = "genel"
     private const val EPSILON = 1e-9
 }
 

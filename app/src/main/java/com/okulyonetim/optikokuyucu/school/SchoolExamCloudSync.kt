@@ -8,7 +8,6 @@ import com.okulyonetim.optikokuyucu.exam.ExamScoringPolicyResolver
 import com.okulyonetim.optikokuyucu.exam.ExamScoringType
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
 import com.okulyonetim.optikokuyucu.exam.StudentResultPresentationBuilder
-import com.okulyonetim.optikokuyucu.exam.WrongAnswerPolicy
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerStarterTemplates
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerTemplateCompiler
 import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
@@ -19,6 +18,9 @@ import com.okulyonetim.optikokuyucu.omr.scoring.OmrScorer
 import com.okulyonetim.optikokuyucu.student.StudentNumber
 import com.okulyonetim.optikokuyucu.student.StudentSchoolIdentity
 import java.time.LocalDate
+import com.okulyonetim.optikokuyucu.exam.ExamLessonNames
+import com.okulyonetim.optikokuyucu.exam.ExamScoringInference
+import com.okulyonetim.optikokuyucu.omr.scoring.StoredAnswerKey
 
 data class SchoolExamCloudSyncResult(
     val localExamCount: Int,
@@ -27,7 +29,8 @@ data class SchoolExamCloudSyncResult(
     val syncedStudentResults: Int,
     val skippedWithoutPermission: Int,
     val skippedWithoutStudentIdentity: Int,
-    val failures: List<String>
+    val failures: List<String>,
+    val failedExamIds: Set<String> = emptySet()
 )
 
 private data class ResultSyncStats(
@@ -51,11 +54,12 @@ class SchoolExamCloudSyncService(
     private val documentRepository = FileDesignerDocumentRepository(appContext)
     private val studentIdentityStore = SchoolStudentIdentityStore(appContext)
 
-    fun syncAll(): SchoolExamCloudSyncResult {
+    fun sync(exams: List<Exam>): SchoolExamCloudSyncResult {
         val session = requireNotNull(client.cachedSession()) { "Okul Yönetim oturumu yok." }
         val profile = session.profile
-        val exams = examRepository.list()
         val failures = mutableListOf<String>()
+        val failedExamIds = mutableSetOf<String>()
+        val keys = keyRepository.list()
         var definitions = 0
         var resultDocs = 0
         var studentResults = 0
@@ -64,34 +68,45 @@ class SchoolExamCloudSyncService(
 
         exams.forEach { rawExam ->
             val exam = if (rawExam.ownerUid.isBlank() && profile.admin) {
-                rawExam.copy(ownerUid = profile.uid, ownerDisplayName = profile.displayName).also(examRepository::save)
+                // Claim ownership on the stored exam, not on this copy: a sheet may have been added since.
+                examRepository.update(rawExam.id) { current ->
+                    current.copy(ownerUid = profile.uid, ownerDisplayName = profile.displayName)
+                }
             } else rawExam
             if (!SchoolContentAccess.canModifyExam(exam, profile)) return@forEach
 
             if (SchoolSyncAccessPolicy.canSyncExamDefinition(profile)) {
                 runCatching { syncDefinition(exam, profile) }
                     .onSuccess { definitions += 1 }
-                    .onFailure { failures += "${exam.name} sınavı: ${it.message ?: "tanım gönderilemedi"}" }
+                    .onFailure {
+                        failures += "${exam.name} sınavı: ${it.message ?: "tanım gönderilemedi"}"
+                        failedExamIds += exam.id
+                    }
             } else {
                 skippedPermission += 1
             }
 
             // Teachers may send results only; definition and institution data stays read-only.
             if (SchoolSyncAccessPolicy.canSyncResults(profile)) {
-                runCatching { syncResults(exam) }
+                runCatching { syncResults(exam, keys) }
                     .onSuccess { stats ->
                         resultDocs += 1
                         studentResults += stats.uploaded
                         skippedIdentity += stats.skippedWithoutStudentIdentity
                     }
-                    .onFailure { failures += "${exam.name} sonuçları: ${it.message ?: "gönderilemedi"}" }
+                    .onFailure {
+                        failures += "${exam.name} sonuçları: ${it.message ?: "gönderilemedi"}"
+                        failedExamIds += exam.id
+                    }
             } else {
                 skippedPermission += 1
             }
         }
 
-        runCatching { SchoolExamCatalogSyncService(appContext, client).refresh() }
-            .onFailure { failures += "Sınav kataloğu: ${it.message ?: "yenilenemedi"}" }
+        if (definitions > 0) {
+            runCatching { SchoolExamCatalogSyncService(appContext, client).refresh() }
+                .onFailure { failures += "Sınav kataloğu: ${it.message ?: "yenilenemedi"}" }
+        }
 
         return SchoolExamCloudSyncResult(
             localExamCount = exams.size,
@@ -100,7 +115,8 @@ class SchoolExamCloudSyncService(
             syncedStudentResults = studentResults,
             skippedWithoutPermission = skippedPermission,
             skippedWithoutStudentIdentity = skippedIdentity,
-            failures = failures
+            failures = failures,
+            failedExamIds = failedExamIds
         )
     }
 
@@ -115,7 +131,7 @@ class SchoolExamCloudSyncService(
             "okulAdi" to exam.schoolName,
             "tarih" to LocalDate.ofEpochDay(exam.examDateEpochDay).toString(),
             "sinifSeviyesi" to commonGradeLevel(exam),
-            "yanlisKatsayisi" to wrongCoefficient(exam.wrongAnswerPolicy),
+            "yanlisKatsayisi" to SchoolWrongCoefficient.of(exam),
             "dersler" to lessonDefinitions,
             "sahipUid" to ownerUid,
             "sahipAdi" to ownerName,
@@ -132,12 +148,13 @@ class SchoolExamCloudSyncService(
         client.upsertDocument(SchoolPortalConfig.TRIAL_EXAMS, exam.id, payload)
     }
 
-    private fun syncResults(exam: Exam): ResultSyncStats {
-        val recordList = recordRepository.list()
+    private fun syncResults(exam: Exam, keys: List<StoredAnswerKey>): ResultSyncStats {
+        val recordList = recordRepository.loadAll(exam.papers.map { it.scanRecordId })
         val records = recordList.associateBy { it.id }
-        val keys = keyRepository.list()
+        val effectiveExam = ExamScoringInference.resolve(exam, recordList)
+        val lessonNames = ExamLessonNames.load(appContext, exam)
         val subjectMap = questionSubjectMap(exam)
-        val report = ExamReportBuilder.build(exam, recordList, keys)
+        val report = ExamReportBuilder.build(exam, recordList, keys, lessonNames = lessonNames)
         val reportRowsByScanId = report.rows.associateBy { it.scanRecordId }
         val isLgs = report.scoringType == ExamScoringType.LGS
         val resultByStudentIdentity = linkedMapOf<String, Map<String, Any?>>()
@@ -181,7 +198,7 @@ class SchoolExamCloudSyncService(
                     record = record,
                     answerKey = key.answerKey,
                     // Use the exact same effective exam policy as the report/student-result screens.
-                    policy = ExamScoringPolicyResolver.resolve(exam)
+                    policy = ExamScoringPolicyResolver.resolve(effectiveExam)
                 )
             }.getOrNull() ?: return@forEach
             val reportRow = reportRowsByScanId[record.id]
@@ -239,7 +256,7 @@ class SchoolExamCloudSyncService(
             "sinavAdi" to exam.name,
             "tarih" to LocalDate.ofEpochDay(exam.examDateEpochDay).toString(),
             "sinifSeviyesi" to commonGradeLevel(exam),
-            "yanlisKatsayisi" to wrongCoefficient(exam.wrongAnswerPolicy),
+            "yanlisKatsayisi" to SchoolWrongCoefficient.of(effectiveExam),
             "dersler" to lessonDefinitions(exam),
             "sonuclar" to results,
             "puanTuru" to report.scoringType.name,
@@ -273,9 +290,10 @@ class SchoolExamCloudSyncService(
         }
         if (document == null) return emptyMap()
 
+        val names = ExamLessonNames.from(exam, document)
         val mapping = linkedMapOf<String, String>()
         document.components.filterIsInstance<QuestionGroupComponent>().forEach { component ->
-            val label = component.label.trim().ifBlank { "Genel" }
+            val label = names.nameOf(ExamLessonNames.lessonIdOf(component))
             repeat(component.questionCount) { offset ->
                 val number = component.startQuestion + offset
                 val id = DesignerTemplateCompiler.questionReadId(component, number)
@@ -293,15 +311,21 @@ class SchoolExamCloudSyncService(
         return if (grades.size == 1) grades.single().toString() else ""
     }
 
-    private fun wrongCoefficient(policy: WrongAnswerPolicy): Int = when (policy) {
-        WrongAnswerPolicy.KEEP_AS_IS -> 0
-        WrongAnswerPolicy.FOUR_WRONG_ONE_CORRECT -> 4
-        WrongAnswerPolicy.THREE_WRONG_ONE_CORRECT -> 3
-    }
-
     private fun fallbackSubject(questionId: String): String {
         val prefix = questionId.substringBefore(':', missingDelimiterValue = "").trim()
         if (prefix.isBlank() || prefix.startsWith("answers-", ignoreCase = true)) return "Genel"
         return prefix
+    }
+}
+
+/**
+ * How many wrong answers cancel one correct answer, as Okul Yönetim expects it (0 = none). It follows
+ * the rule that is really applied: LGS/İOKBS force 3 and custom scoring has its own number, which the
+ * plain wrong-answer setting of the exam does not show.
+ */
+internal object SchoolWrongCoefficient {
+    fun of(exam: Exam): Number {
+        val divisor = ExamScoringPolicyResolver.effectiveWrongDivisor(exam) ?: return 0
+        return if (divisor % 1.0 == 0.0) divisor.toInt() else divisor
     }
 }

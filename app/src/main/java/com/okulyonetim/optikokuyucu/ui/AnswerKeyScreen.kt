@@ -167,9 +167,7 @@ fun AnswerKeyScreen(
             runCatching {
                 val result = GalleryOmrReader.read(context, uri, template)
                 try {
-                    require(result.rectificationReady) {
-                        "Form dört köşe işaretiyle güvenilir biçimde hizalanamadı."
-                    }
+                    result.requireReadable()
                     val capture = AnswerKeyCapture.fromRead(
                         templateId = template.id,
                         templateVersion = template.version,

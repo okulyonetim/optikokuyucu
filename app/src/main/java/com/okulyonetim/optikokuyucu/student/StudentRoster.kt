@@ -48,6 +48,12 @@ object StudentSchoolIdentity {
         return "${institutionKeyForGrade(gradeLevel)}:$normalized"
     }
 
+    /** Every storage key one student number can have, one per institution group. */
+    fun identityKeysForNumber(studentNumber: String): List<String> =
+        GRADE_LEVELS.map { identityKey(studentNumber, it) }.filter(String::isNotBlank).distinct()
+
+    private val GRADE_LEVELS = 1..12
+
     fun gradeLevelFromClassName(className: String): Int? =
         Regex("^\\s*(\\d{1,2})").find(className)?.groupValues?.getOrNull(1)?.toIntOrNull()
             ?.takeIf { it in 1..12 }

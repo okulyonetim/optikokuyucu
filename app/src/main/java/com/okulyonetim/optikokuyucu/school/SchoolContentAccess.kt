@@ -6,6 +6,7 @@ import com.okulyonetim.optikokuyucu.exam.FileExamRepository
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerDocument
 import org.json.JSONArray
 import org.json.JSONObject
+import com.okulyonetim.optikokuyucu.text.TurkishText
 
 data class SchoolFormOwnership(
     val ownerUid: String,
@@ -71,7 +72,7 @@ object SchoolContentAccess {
             SchoolExamListItem(summary = summary, localExam = local)
         }.sortedWith(
             compareByDescending<SchoolExamListItem> { it.summary.examDateEpochDay }
-                .thenBy { it.summary.name }
+                .thenBy(TurkishText.ORDER) { it.summary.name }
         )
     }
 
@@ -91,8 +92,9 @@ class SchoolFormOwnershipStore(context: Context) {
 
     fun ownership(document: DesignerDocument): SchoolFormOwnership? = all()[key(document)]
 
-    fun all(): Map<String, SchoolFormOwnership> {
-        val raw = prefs.getString(KEY_RECORDS, "").orEmpty()
+    fun all(): Map<String, SchoolFormOwnership> = parse(prefs.getString(KEY_RECORDS, "").orEmpty())
+
+    private fun parse(raw: String): Map<String, SchoolFormOwnership> {
         if (raw.isBlank()) return emptyMap()
         return runCatching {
             val root = JSONObject(raw)
@@ -135,6 +137,16 @@ class SchoolFormOwnershipStore(context: Context) {
         val records = all().toMutableMap()
         records.remove(key(document))
         save(records)
+    }
+
+    /** Raw records for the device backup. */
+    fun exportRecords(): String = prefs.getString(KEY_RECORDS, "").orEmpty()
+
+    /** Adds owners of restored forms; what the phone already knows about a form stays as it is. */
+    fun importMissing(exported: String) {
+        if (exported.isBlank()) return
+        val current = all()
+        save(parse(exported) + current)
     }
 
     private fun save(records: Map<String, SchoolFormOwnership>) {

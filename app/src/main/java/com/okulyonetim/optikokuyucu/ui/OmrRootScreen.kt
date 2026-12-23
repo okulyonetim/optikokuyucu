@@ -109,9 +109,7 @@ fun OmrRootScreen(
                 RootDestination.REPORT_BUILDER -> reportReturnDestination
                 RootDestination.PARENT_RESULT_SHARE -> RootDestination.REPORT_BUILDER
 
-                RootDestination.ANSWER_KEYS -> {
-                    if (selectedExamId != null) RootDestination.EXAM_DETAIL else RootDestination.TOOLS
-                }
+                RootDestination.ANSWER_KEYS -> RootDestination.TOOLS
 
                 RootDestination.OCR -> ocrReturnDestination
                 RootDestination.ACTIVE_TEMPLATE -> formsReturnDestination
@@ -228,7 +226,6 @@ fun OmrRootScreen(
                                         selectedScanRecordId = scanRecordId
                                         destination = RootDestination.STUDENT_PAPER
                                     },
-                                    onOpenAnswerKeys = { destination = RootDestination.ANSWER_KEYS },
                                     onOpenReports = {
                                         reportReturnDestination = RootDestination.EXAM_DETAIL
                                         destination = RootDestination.REPORT_BUILDER
@@ -326,9 +323,7 @@ fun OmrRootScreen(
 
                         RootDestination.ANSWER_KEYS -> AnswerKeyScreen(
                             openCvReady = openCvReady,
-                            onBack = {
-                                destination = if (selectedExamId != null) RootDestination.EXAM_DETAIL else RootDestination.TOOLS
-                            }
+                            onBack = { destination = RootDestination.TOOLS }
                         )
 
                         RootDestination.OCR -> OcrWorkspaceScreen(
@@ -445,6 +440,7 @@ private fun RootSettingsScreen() {
                 }
             }
             item { SettingsSubjectsCard(settingsRepository) }
+            item { BackupSettingsCard() }
             item { AppUpdateSettingsCard() }
             item {
                 Text(

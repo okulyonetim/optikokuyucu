@@ -20,7 +20,7 @@ object SchoolLessonResultMapper {
             correct = evaluations.count { it.state == QuestionEvaluationState.CORRECT },
             wrong = evaluations.count { it.state == QuestionEvaluationState.WRONG },
             blank = evaluations.count { it.state == QuestionEvaluationState.BLANK },
-            doubleMark = evaluations.count { it.state == QuestionEvaluationState.DOUBLE_MARK },
+            doubleMark = evaluations.count { it.doubleMarked },
             suspicious = evaluations.count { it.state == QuestionEvaluationState.SUSPICIOUS },
             noKey = evaluations.count { it.state == QuestionEvaluationState.NO_KEY },
             net = evaluations.sumOf { it.points }

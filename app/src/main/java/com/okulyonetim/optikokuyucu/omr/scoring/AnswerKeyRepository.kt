@@ -9,6 +9,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.security.MessageDigest
+import com.okulyonetim.optikokuyucu.storage.LocalDataRevision
 
 enum class AnswerKeySource {
     GALLERY,
@@ -79,6 +80,7 @@ class FileAnswerKeyRepository(context: Context) : AnswerKeyRepository {
                 key.examId
             )
             AtomicFiles.writeBytes(destination, AnswerKeyCodec.encode(key))
+            LocalDataRevision.bump()
         }
     }
 
@@ -122,8 +124,19 @@ class FileAnswerKeyRepository(context: Context) : AnswerKeyRepository {
         examId: String?
     ): Boolean {
         val file = fileFor(templateId, templateVersion, variantGridId, variantValue, examId)
-        return !file.exists() || file.delete()
+        return (!file.exists() || file.delete()).also { LocalDataRevision.bump() }
     }
+
+    /** Removes every booklet variant that belongs to a deleted exam. */
+    fun deleteForExam(examId: String) {
+        require(examId.isNotBlank())
+        list().filter { it.examId == examId }.forEach { key ->
+            delete(key.templateId, key.templateVersion, key.variantGridId, key.variantValue, key.examId)
+        }
+    }
+
+    internal fun storedFile(key: StoredAnswerKey): File =
+        fileFor(key.templateId, key.templateVersion, key.variantGridId, key.variantValue, key.examId)
 
     private fun fileFor(
         templateId: String,

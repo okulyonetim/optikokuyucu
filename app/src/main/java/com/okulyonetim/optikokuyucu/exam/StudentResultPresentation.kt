@@ -72,7 +72,7 @@ object StudentResultPresentationBuilder {
                 lesson.doubleMark + lesson.suspicious
             StudentLessonResultPresentation(
                 lessonId = lesson.lessonId,
-                lessonName = examLessonDisplayName(lesson.lessonId),
+                lessonName = report.lessonName(lesson.lessonId),
                 correct = lesson.correct,
                 wrong = lesson.wrong,
                 blank = lesson.blank,

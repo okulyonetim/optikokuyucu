@@ -2,113 +2,168 @@ package com.okulyonetim.optikokuyucu.school
 
 import android.content.Context
 import com.okulyonetim.optikokuyucu.exam.Exam
+import com.okulyonetim.optikokuyucu.exam.ExamCodec
+import com.okulyonetim.optikokuyucu.exam.ExamLessonNames
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
 import com.okulyonetim.optikokuyucu.omr.results.FileScanRecordRepository
-import com.okulyonetim.optikokuyucu.omr.results.ScanRecord
+import com.okulyonetim.optikokuyucu.omr.scoring.AnswerKeyCodec
 import com.okulyonetim.optikokuyucu.omr.scoring.FileAnswerKeyRepository
 import com.okulyonetim.optikokuyucu.omr.scoring.StoredAnswerKey
+import com.okulyonetim.optikokuyucu.storage.LocalDataRevision
 import java.security.MessageDigest
+import org.json.JSONObject
 
-/** Pure fingerprint used by the dirty detector and unit tests. */
+/**
+ * Pure fingerprint of everything that determines one exam's cloud copy.
+ *
+ * It hashes the stored form of the exam, so a new setting (scoring type, booklet count, ...) can no
+ * longer be forgotten here and leave outdated scores in Okul Yönetim. Raw scans are immutable; only
+ * their ids (part of the exam) and the teacher's corrections can change a result.
+ */
 object SchoolCloudFingerprint {
-    fun digest(
-        exams: List<Exam>,
+    fun ofExam(
+        exam: Exam,
         keys: List<StoredAnswerKey>,
-        records: List<ScanRecord>
+        manualAnswers: Map<String, Map<String, String>>,
+        lessonNames: ExamLessonNames = ExamLessonNames.Default
     ): String {
-        val identity = buildString {
-            exams.sortedBy { it.id }.forEach { exam ->
-                append(exam.id).append('|')
-                append(exam.name).append('|')
-                append(exam.examDateEpochDay).append('|')
-                append(exam.wrongAnswerPolicy.name).append('|')
-                append(exam.ownerUid).append('|')
-                append(exam.ownerDisplayName).append('|')
-                append(if (exam.isPublic) '1' else '0').append('|')
-                append(exam.templateSelection.templateId).append(':')
-                append(exam.templateSelection.templateVersion).append('|')
-                exam.participants.sortedBy { it.studentNumber }.forEach { participant ->
-                    append('P').append(participant.studentNumber).append(':')
-                    append(participant.studentName).append(':').append(participant.className).append('|')
-                }
-                exam.papers.sortedBy { it.scanRecordId }.forEach { paper ->
-                    append('R').append(paper.scanRecordId).append(':')
-                    append(paper.studentNumber).append(':').append(paper.studentName).append(':')
-                    append(paper.className).append(':').append(paper.bookletCode).append('|')
-                }
-            }
-            keys.sortedWith(
-                compareBy<StoredAnswerKey>({ it.examId ?: "" }, { it.templateId }, { it.templateVersion }, { it.variantValue ?: "" })
-            ).forEach { key ->
-                append('K').append(key.examId.orEmpty()).append(':')
-                append(key.templateId).append(':').append(key.templateVersion).append(':')
-                append(key.variantValue.orEmpty()).append(':').append(key.createdAtEpochMs).append(':')
-                key.answerKey.answers.toSortedMap().forEach { (question, answer) ->
-                    append(question).append('=').append(answer).append(',')
-                }
-                append('|')
-            }
-            records.sortedBy { it.id }.forEach { record ->
-                append('S').append(record.id).append(':')
-                append(record.templateId).append(':').append(record.templateVersion).append(':')
-                append(record.capturedAtEpochMs).append(':')
-                record.answers.sortedBy { it.questionId }.forEach { answer ->
-                    append(answer.questionId).append('=')
-                    append(answer.state.name).append(':')
-                    append(answer.selectedChoice.orEmpty()).append(',')
-                }
-                append(':')
-                record.markGrids.sortedBy { it.gridId }.forEach { grid ->
-                    append(grid.gridId).append('[')
-                    grid.columns.sortedBy { it.columnId }.forEach { column ->
-                        append(column.columnId).append('=')
-                        append(column.state.name).append(':')
-                        append(column.selectedValue.orEmpty()).append(',')
-                    }
-                    append(']')
-                }
-                append('|')
-            }
-        }
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest(identity.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
+        digest.update(ExamCodec.encode(exam))
+        keys.filter { it.examId == exam.id }
+            .sortedWith(compareBy({ it.templateId }, { it.templateVersion }, { it.variantValue.orEmpty() }))
+            .forEach { digest.update(AnswerKeyCodec.encode(it)) }
+        manualAnswers.toSortedMap().forEach { (recordId, answers) ->
+            digest.update("$recordId|${answers.toSortedMap()}".toByteArray(Charsets.UTF_8))
+        }
+        digest.update(lessonNames.toString().toByteArray(Charsets.UTF_8))
+        return digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
     }
 }
 
 /**
- * Cheap local change detector. The UI can ask for synchronization periodically without repeatedly
- * writing Firestore when no exam, paper identity, raw scan result, answer key or ownership flag has changed.
+ * Decides when a background check may touch the disk and the network.
+ *
+ * While sheets are being scanned the data changes every few seconds. Uploading after each sheet
+ * competes with the camera, so the gate waits until the data has been quiet for one check, but never
+ * longer than [maxWaitMs], and pauses after a failure instead of hammering an unreachable server.
  */
+class CloudSyncGate(
+    private val maxWaitMs: Long = 90_000L,
+    private val retryDelayMs: Long = 60_000L
+) {
+    private var completedRevision: Long? = null
+    private var seenRevision: Long? = null
+    private var changedAtMs = 0L
+    private var retryNotBeforeMs = 0L
+
+    fun shouldRun(revision: Long, nowMs: Long): Boolean {
+        if (revision == completedRevision || nowMs < retryNotBeforeMs) return false
+        if (seenRevision == null) {
+            seenRevision = revision
+            return true
+        }
+        if (revision != seenRevision) {
+            val firstChange = seenRevision == completedRevision
+            seenRevision = revision
+            if (firstChange) changedAtMs = nowMs
+            return nowMs - changedAtMs >= maxWaitMs
+        }
+        return true
+    }
+
+    fun onSuccess(revision: Long) {
+        completedRevision = revision
+        seenRevision = revision
+        retryNotBeforeMs = 0L
+    }
+
+    fun onFailure(nowMs: Long) {
+        retryNotBeforeMs = nowMs + retryDelayMs
+    }
+}
+
+/** Uploads only the exams whose own data changed since their last successful upload. */
 class SchoolCloudSyncCoordinator(
     context: Context,
     private val client: SchoolPortalClient
 ) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val gate = CloudSyncGate()
 
-    fun syncIfChanged(force: Boolean = false): SchoolExamCloudSyncResult? {
-        val fingerprint = localFingerprint()
-        if (!force && fingerprint == prefs.getString(KEY_FINGERPRINT, "")) return null
-        val result = SchoolExamCloudSyncService(appContext, client).syncAll()
-        if (result.failures.isEmpty()) {
-            prefs.edit().putString(KEY_FINGERPRINT, fingerprint).apply()
+    /** Periodic call; returns null when there was nothing to do. */
+    @Synchronized
+    fun syncIfDue(): SchoolExamCloudSyncResult? {
+        val revision = LocalDataRevision.current()
+        if (!gate.shouldRun(revision, System.currentTimeMillis())) return null
+        return sync(force = false)
+    }
+
+    /** Immediate check after a user action; [force] re-uploads exams even when nothing changed. */
+    @Synchronized
+    fun sync(force: Boolean): SchoolExamCloudSyncResult? {
+        // Read before the work starts: a change made during the upload must trigger another round.
+        val revision = LocalDataRevision.current()
+        return try {
+            val result = uploadChangedExams(force)
+            if (result == null || result.failures.isEmpty()) {
+                gate.onSuccess(revision)
+            } else {
+                gate.onFailure(System.currentTimeMillis())
+            }
+            result
+        } catch (error: Throwable) {
+            gate.onFailure(System.currentTimeMillis())
+            throw error
         }
+    }
+
+    private fun uploadChangedExams(force: Boolean): SchoolExamCloudSyncResult? {
+        val profile = requireNotNull(client.cachedSession()) { "Okul Yönetim oturumu yok." }.profile
+        val stored = readFingerprints(profile.uid)
+        val keys = FileAnswerKeyRepository(appContext).list()
+        val scans = FileScanRecordRepository(appContext)
+        val exams = FileExamRepository(appContext).list()
+        val current = exams
+            .filter { it.ownerUid.isBlank() || SchoolContentAccess.canModifyExam(it, profile) }
+            .associateWith { exam ->
+                SchoolCloudFingerprint.ofExam(
+                    exam = exam,
+                    keys = keys,
+                    manualAnswers = exam.papers
+                        .associate { it.scanRecordId to scans.manualAnswers(it.scanRecordId) }
+                        .filterValues { it.isNotEmpty() },
+                    lessonNames = ExamLessonNames.load(appContext, exam)
+                )
+            }
+        val changed = current.filter { (exam, fingerprint) -> force || stored[exam.id] != fingerprint }
+        if (changed.isEmpty()) return null
+
+        val result = SchoolExamCloudSyncService(appContext, client).sync(changed.keys.toList())
+        val uploaded = changed
+            .filterKeys { it.id !in result.failedExamIds }
+            .entries.associate { (exam, fingerprint) -> exam.id to fingerprint }
+        writeFingerprints(profile.uid, (stored + uploaded).filterKeys { id -> exams.any { it.id == id } })
         return result
     }
 
+    @Synchronized
     fun invalidate() {
-        prefs.edit().remove(KEY_FINGERPRINT).apply()
+        prefs.edit().clear().apply()
     }
 
-    private fun localFingerprint(): String = SchoolCloudFingerprint.digest(
-        exams = FileExamRepository(appContext).list(),
-        keys = FileAnswerKeyRepository(appContext).list(),
-        records = FileScanRecordRepository(appContext).list()
-    )
+    /** Fingerprints belong to one account; another account on the same phone uploads its own copy. */
+    private fun readFingerprints(uid: String): Map<String, String> = runCatching {
+        val json = JSONObject(prefs.getString(KEY_PREFIX + uid, null) ?: return emptyMap())
+        json.keys().asSequence().associateWith(json::getString)
+    }.getOrDefault(emptyMap())
+
+    private fun writeFingerprints(uid: String, values: Map<String, String>) {
+        prefs.edit().putString(KEY_PREFIX + uid, JSONObject(values).toString()).apply()
+    }
 
     private companion object {
         const val PREFS_NAME = "school-cloud-sync"
-        const val KEY_FINGERPRINT = "last-fingerprint"
+        const val KEY_PREFIX = "exam-fingerprints:"
     }
 }

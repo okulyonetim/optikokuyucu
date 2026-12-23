@@ -44,7 +44,9 @@ data class QuestionEvaluation(
     val expectedChoice: String?,
     val selectedChoice: String?,
     val recognitionConfidence: Double,
-    val points: Double
+    val points: Double,
+    /** True when the student marked more than one choice. It is scored as [QuestionEvaluationState.WRONG]. */
+    val doubleMarked: Boolean = false
 )
 
 data class ExamScore(
@@ -53,12 +55,13 @@ data class ExamScore(
     val correctCount: Int get() = evaluations.count { it.state == QuestionEvaluationState.CORRECT }
     val wrongCount: Int get() = evaluations.count { it.state == QuestionEvaluationState.WRONG }
     val blankCount: Int get() = evaluations.count { it.state == QuestionEvaluationState.BLANK }
-    val doubleMarkCount: Int get() = evaluations.count { it.state == QuestionEvaluationState.DOUBLE_MARK }
+    /** Informational: these questions are already part of [wrongCount]. */
+    val doubleMarkCount: Int get() = evaluations.count { it.doubleMarked }
     val suspiciousCount: Int get() = evaluations.count { it.state == QuestionEvaluationState.SUSPICIOUS }
     val noKeyCount: Int get() = evaluations.count { it.state == QuestionEvaluationState.NO_KEY }
     val totalPoints: Double get() = evaluations.sumOf { it.points }
     val confidentlyEvaluated: Boolean
-        get() = suspiciousCount == 0 && doubleMarkCount == 0 && noKeyCount == 0
+        get() = suspiciousCount == 0 && noKeyCount == 0
 }
 
 /**
@@ -171,7 +174,8 @@ object OmrScorer {
                 expectedChoice = expected,
                 selectedChoice = null,
                 recognitionConfidence = confidence,
-                points = policy.doubleMarkPoints ?: policy.wrongPoints
+                points = policy.doubleMarkPoints ?: policy.wrongPoints,
+                doubleMarked = true
             )
 
             ScorableState.SUSPICIOUS -> QuestionEvaluation(

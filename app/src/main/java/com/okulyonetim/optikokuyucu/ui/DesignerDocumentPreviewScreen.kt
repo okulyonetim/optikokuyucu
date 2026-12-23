@@ -119,7 +119,7 @@ internal fun DesignerDocumentPreviewScreen(
             }
 
             // PDF export still uses the original template. Example values exist only in preview.
-            DesignerPdfExportCard(document = document, openCvReady = openCvReady)
+            DesignerPdfExportCard(document = document)
         }
     }
 }

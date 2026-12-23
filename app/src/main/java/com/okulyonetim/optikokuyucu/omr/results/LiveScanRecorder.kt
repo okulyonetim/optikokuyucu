@@ -7,27 +7,23 @@ import com.okulyonetim.optikokuyucu.omr.template.OmrTemplate
 class LiveScanRecorder(
     private val repository: ScanRecordRepository
 ) {
-    fun record(
-        template: OmrTemplate,
-        result: LiveOmrReadResult,
-        id: String? = null,
-        capturedAtEpochMs: Long? = null
-    ): ScanRecord {
-        val record = ScanRecordFactory.fromRecognition(
-            templateId = template.id,
-            templateVersion = template.version,
-            source = ScanSource.LIVE_CAMERA,
-            sourceWidth = result.sourceWidth,
-            sourceHeight = result.sourceHeight,
-            elapsedMs = result.elapsedMs,
-            bubbleResult = result.bubbleResult,
-            markGridResult = result.markGridResult,
-            pageConfidence = result.pageConfidence,
-            decisionConfidence = result.decisionConfidence,
-            id = id ?: java.util.UUID.randomUUID().toString(),
-            capturedAtEpochMs = capturedAtEpochMs ?: System.currentTimeMillis()
-        )
-        repository.save(record)
-        return record
+    fun record(template: OmrTemplate, result: LiveOmrReadResult): ScanRecord =
+        recordOf(template, result).also(repository::save)
+
+    companion object {
+        /** The record without storing it, so the caller can first check whose sheet this is. */
+        fun recordOf(template: OmrTemplate, result: LiveOmrReadResult): ScanRecord =
+            ScanRecordFactory.fromRecognition(
+                templateId = template.id,
+                templateVersion = template.version,
+                source = ScanSource.LIVE_CAMERA,
+                sourceWidth = result.sourceWidth,
+                sourceHeight = result.sourceHeight,
+                elapsedMs = result.elapsedMs,
+                bubbleResult = result.bubbleResult,
+                markGridResult = result.markGridResult,
+                pageConfidence = result.pageConfidence,
+                decisionConfidence = result.decisionConfidence
+            )
     }
 }

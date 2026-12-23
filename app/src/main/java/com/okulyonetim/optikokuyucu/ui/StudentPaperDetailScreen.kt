@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -43,31 +42,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import com.okulyonetim.optikokuyucu.R
+import com.okulyonetim.optikokuyucu.exam.ExamPaperLink
 import com.okulyonetim.optikokuyucu.exam.ExamPaperMetadataEditor
 import com.okulyonetim.optikokuyucu.exam.ExamPaperMetrics
 import com.okulyonetim.optikokuyucu.exam.ExamPaperRemoval
 import com.okulyonetim.optikokuyucu.exam.ExamPaperResolution
 import com.okulyonetim.optikokuyucu.exam.ExamReportBuilder
 import com.okulyonetim.optikokuyucu.exam.ExamScoringPolicyResolver
+import com.okulyonetim.optikokuyucu.exam.ExamStorageCleaner
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
 import com.okulyonetim.optikokuyucu.exam.StudentResultPdfExporter
 import com.okulyonetim.optikokuyucu.exam.StudentResultPresentationBuilder
-import com.okulyonetim.optikokuyucu.exam.examLessonDisplayName
 import com.okulyonetim.optikokuyucu.exam.questionDisplayNumber
 import com.okulyonetim.optikokuyucu.exam.questionLessonPrefix
-import com.okulyonetim.optikokuyucu.omr.results.FileScanImageRepository
 import com.okulyonetim.optikokuyucu.omr.results.FileScanRecordRepository
 import com.okulyonetim.optikokuyucu.omr.results.RecordedAnswer
 import com.okulyonetim.optikokuyucu.omr.results.RecordedAnswerState
-import com.okulyonetim.optikokuyucu.omr.scoring.FileAnswerKeyRepository
 import com.okulyonetim.optikokuyucu.omr.scoring.OmrScorer
 import com.okulyonetim.optikokuyucu.omr.scoring.QuestionEvaluation
 import com.okulyonetim.optikokuyucu.omr.scoring.QuestionEvaluationState
 import com.okulyonetim.optikokuyucu.omr.template.OmrRecognitionBindingsResolver
 import com.okulyonetim.optikokuyucu.student.FileStudentRosterRepository
-import java.util.Locale
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
 
 private enum class StudentPaperTab { CONTENT, IMAGE }
@@ -81,21 +79,17 @@ fun StudentPaperDetailScreen(
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
-    val examRepository = remember(context) { FileExamRepository(appContext) }
-    val scanRepository = remember(context) { FileScanRecordRepository(appContext) }
-    val imageRepository = remember(context) { FileScanImageRepository(appContext) }
-    val keyRepository = remember(context) { FileAnswerKeyRepository(appContext) }
-    val studentRepository = remember(context) { FileStudentRosterRepository(appContext) }
+    val workspaceState = rememberExamWorkspace(examId)
+    val workspace = workspaceState.workspace
+    val record = workspace?.recordsById?.get(scanRecordId)
+    val link = workspace?.exam?.paperForScan(scanRecordId)
 
-    var exam by remember(examId) { mutableStateOf(examRepository.load(examId)) }
-    var answerRevision by remember(scanRecordId) { mutableStateOf(0) }
-    val record = remember(scanRecordId, answerRevision) { scanRepository.load(scanRecordId) }
-    val keys = remember { keyRepository.list() }
-    val currentExam = exam
-    val link = currentExam?.paperForScan(scanRecordId)
-
-    if (currentExam == null || record == null || link == null) {
-        Column(
+    when {
+        !workspaceState.loaded -> Column(modifier = Modifier.fillMaxSize()) {
+            ProductTopBar(title = "Öğrenci Sonucu", leadingText = "×", onLeadingClick = onBack)
+            ProductLoadingState("Kağıt açılıyor…")
+        }
+        workspace == null || record == null || link == null -> Column(
             modifier = Modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -103,8 +97,26 @@ fun StudentPaperDetailScreen(
             Text("Öğrenci kağıdı bulunamadı.", color = MaterialTheme.colorScheme.error)
             OutlinedButton(onClick = onBack) { Text("Sınava dön") }
         }
-        return
+        else -> StudentPaperContent(workspace, scanRecordId, onBack)
     }
+}
+
+/** Works on the data loaded once above; typing in a field must not read the disk again. */
+@Composable
+private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val examId = workspace.exam.id
+    val keys = workspace.keys
+    val examRepository = remember(context) { FileExamRepository(appContext) }
+    val scanRepository = remember(context) { FileScanRecordRepository(appContext) }
+    val studentRepository = remember(context) { FileStudentRosterRepository(appContext) }
+
+    var currentExam by remember(workspace) { mutableStateOf(workspace.exam) }
+    var records by remember(workspace) { mutableStateOf(workspace.records) }
+    var correctedQuestions by remember(scanRecordId) { mutableStateOf(scanRepository.manualAnswers(scanRecordId).keys) }
+    val record = records.first { it.id == scanRecordId }
+    val link = requireNotNull(currentExam.paperForScan(scanRecordId))
 
     val recognitionBindings = remember(record.id) { OmrRecognitionBindingsResolver.fromRecord(record) }
     val detectedStudentNumber = link.studentNumber.ifBlank {
@@ -133,6 +145,9 @@ fun StudentPaperDetailScreen(
     }
     var status by remember { mutableStateOf("") }
     var deleteDialogOpen by remember { mutableStateOf(false) }
+    var conflictingPapers by remember { mutableStateOf<List<ExamPaperLink>>(emptyList()) }
+    var lookedUpStudent by remember(examId, scanRecordId) { mutableStateOf(rosterStudent) }
+    var onlyReview by remember(scanRecordId) { mutableStateOf(false) }
     var pendingStudentPdf by remember { mutableStateOf<ByteArray?>(null) }
 
     val studentPdfLauncher = rememberLauncherForActivityResult(
@@ -181,16 +196,23 @@ fun StudentPaperDetailScreen(
             }.getOrNull()
         }
     }
-    val previewExam = remember(currentExam, displayLink) { currentExam.withPaper(displayLink) }
-    val calculatedReport = remember(previewExam, keys, answerRevision) {
-        ExamReportBuilder.build(
-            exam = previewExam,
-            records = scanRepository.list(),
-            answerKeys = keys
+    // Only booklet and class change scores and ranks; the whole exam is not rescored while a name is typed.
+    val previewExam = remember(currentExam, link, displayLink.bookletCode, displayLink.className) {
+        currentExam.withPaper(
+            link.copy(bookletCode = displayLink.bookletCode, className = displayLink.className)
         )
     }
-    val presentation = remember(calculatedReport, scanRecordId) {
+    val calculatedReport = remember(previewExam, keys, records) {
+        ExamReportBuilder.build(
+            exam = previewExam,
+            records = records,
+            answerKeys = keys,
+            lessonNames = workspace.lessonNames
+        )
+    }
+    val presentation = remember(calculatedReport, displayLink) {
         StudentResultPresentationBuilder.build(calculatedReport, scanRecordId)
+            ?.copy(studentName = displayLink.studentName, studentNumber = displayLink.studentNumber)
     }
     val metrics = score?.let(ExamPaperMetrics::from)
     val evaluations = score?.evaluations?.associateBy { it.questionId }.orEmpty()
@@ -199,18 +221,28 @@ fun StudentPaperDetailScreen(
     }
     var selectedLesson by remember(record.id) { mutableStateOf(lessonPrefixes.firstOrNull()) }
     var lessonMenuOpen by remember { mutableStateOf(false) }
-    val visibleAnswers = record.answers.filter { answer ->
+    val reviewAnswers = record.answers.filter {
+        it.state == RecordedAnswerState.SUSPICIOUS || it.state == RecordedAnswerState.DOUBLE_MARK
+    }
+    val showOnlyReview = onlyReview && reviewAnswers.isNotEmpty()
+    val visibleAnswers = if (showOnlyReview) reviewAnswers else record.answers.filter { answer ->
         selectedLesson == null || questionLessonPrefix(answer.questionId) == selectedLesson
     }
     val title = studentName.ifBlank {
         studentNumber.takeIf { it.isNotBlank() }?.let { "Öğrenci $it" } ?: "Öğrenci Sonucu"
     }
 
+    fun reloadAnswers() {
+        val updated = scanRepository.load(scanRecordId) ?: return
+        records = records.map { if (it.id == scanRecordId) updated else it }
+        correctedQuestions = scanRepository.manualAnswers(scanRecordId).keys
+    }
+
     fun setManualAnswer(questionId: String, selectedChoice: String?) {
         runCatching {
             scanRepository.setManualAnswer(scanRecordId, questionId, selectedChoice)
         }.onSuccess {
-            answerRevision++
+            reloadAnswers()
             status = if (selectedChoice == null) {
                 "${questionDisplayNumber(questionId)}. soru manuel olarak boş yapıldı."
             } else {
@@ -225,33 +257,57 @@ fun StudentPaperDetailScreen(
         runCatching {
             scanRepository.clearManualAnswer(scanRecordId, questionId)
         }.onSuccess {
-            answerRevision++
+            reloadAnswers()
             status = "${questionDisplayNumber(questionId)}. soru taramadaki orijinal cevaba döndürüldü."
         }.onFailure { error ->
             status = "Orijinal cevaba dönülemedi: ${error.message ?: error.javaClass.simpleName}"
         }
     }
 
+    /**
+     * Runs on every typed digit. While 412 is being typed, student 4 and student 41 match first; if
+     * the finished number is unknown, the name filled in for 41 must disappear again.
+     */
     fun lookupStudent(number: String) {
-        val student = studentRepository.findByNumber(number) ?: return
-        studentNumber = student.studentNumber
-        studentName = student.fullName
-        className = student.className
-        status = "Öğrenci bulundu · ${student.fullName} · ${student.className}"
+        val student = studentRepository.findByNumber(number)
+        val previous = lookedUpStudent
+        lookedUpStudent = student
+        if (student != null) {
+            studentNumber = student.studentNumber
+            studentName = student.fullName
+            className = student.className
+            status = "Öğrenci bulundu · ${student.fullName} · ${student.className}"
+        } else if (previous != null && studentName == previous.fullName) {
+            studentName = ""
+            className = ""
+            status = ""
+        }
     }
 
-    fun saveMetadata() {
+    fun saveMetadata(replaced: List<ExamPaperLink> = emptyList()) {
+        val replacedIds = replaced.map { it.scanRecordId }
+        val conflicts = ExamPaperMetadataEditor
+            .conflictingPapers(currentExam, scanRecordId, studentName, className, studentNumber)
+            .filterNot { it.scanRecordId in replacedIds }
+        if (conflicts.isNotEmpty()) {
+            conflictingPapers = conflicts
+            return
+        }
         runCatching {
-            ExamPaperMetadataEditor.update(
-                exam = currentExam,
-                scanRecordId = scanRecordId,
-                studentName = studentName,
-                className = className,
-                studentNumber = studentNumber,
-                bookletCode = bookletCode
-            ).also(examRepository::save)
+            examRepository.update(examId) { exam ->
+                ExamPaperMetadataEditor.update(
+                    exam = exam,
+                    scanRecordId = scanRecordId,
+                    studentName = studentName,
+                    className = className,
+                    studentNumber = studentNumber,
+                    bookletCode = bookletCode,
+                    replaceScanRecordIds = replacedIds
+                )
+            }.also { ExamStorageCleaner(appContext).deleteScans(replacedIds) }
         }.onSuccess { updated ->
-            exam = updated
+            currentExam = updated
+            records = records.filterNot { it.id in replacedIds }
             status = "Öğrenci bilgileri kaydedildi"
         }.onFailure { error ->
             status = "Kaydedilemedi: ${error.message ?: error.javaClass.simpleName}"
@@ -275,15 +331,8 @@ fun StudentPaperDetailScreen(
 
     fun deletePaper() {
         runCatching {
-            val updated = ExamPaperRemoval.unlink(currentExam, scanRecordId)
-            examRepository.save(updated)
-            val referencedElsewhere = examRepository.list().any { otherExam ->
-                otherExam.id != examId && otherExam.paperForScan(scanRecordId) != null
-            }
-            if (!referencedElsewhere) {
-                runCatching { scanRepository.delete(scanRecordId) }
-                runCatching { imageRepository.delete(scanRecordId) }
-            }
+            examRepository.update(examId) { ExamPaperRemoval.unlink(it, scanRecordId) }
+            ExamStorageCleaner(appContext).deleteScans(listOf(scanRecordId))
         }.onSuccess {
             deleteDialogOpen = false
             onBack()
@@ -314,6 +363,31 @@ fun StudentPaperDetailScreen(
         )
     }
 
+    conflictingPapers.firstOrNull()?.let { other ->
+        val name = other.studentName.ifBlank { "Öğrenci" }
+        AlertDialog(
+            onDismissRequest = { conflictingPapers = emptyList() },
+            title = { Text("Bu öğrencinin başka kağıdı var") },
+            text = {
+                Text(
+                    "$name (${listOf(other.className, "No ${other.studentNumber}").filter(String::isNotBlank).joinToString(" · ")}) " +
+                        "için bu sınavda zaten bir kağıt kayıtlı. Bir öğrencinin tek sonucu olabilir. Numaradan emin " +
+                        "değilseniz vazgeçip iki kağıdın görüntüsüne bakın."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val replaced = conflictingPapers
+                    conflictingPapers = emptyList()
+                    saveMetadata(replaced)
+                }) { Text("Diğer kağıdı sil, bunu kullan", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { conflictingPapers = emptyList() }) { Text("Vazgeç") }
+            }
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -322,7 +396,7 @@ fun StudentPaperDetailScreen(
                 leadingText = "×",
                 onLeadingClick = onBack,
                 actionText = "Kaydet",
-                onActionClick = ::saveMetadata
+                onActionClick = { saveMetadata() }
             )
         },
         bottomBar = { StudentResultSummaryBar(metrics) }
@@ -363,6 +437,7 @@ fun StudentPaperDetailScreen(
                             bookletCode = bookletCode,
                             selectedLesson = selectedLesson,
                             lessonPrefixes = lessonPrefixes,
+                            lessonName = workspace.lessonNames::nameOf,
                             lessonMenuOpen = lessonMenuOpen,
                             status = status,
                             pdfEnabled = presentation != null,
@@ -372,12 +447,21 @@ fun StudentPaperDetailScreen(
                             },
                             onClassChanged = { className = it },
                             onNameChanged = { studentName = it },
-                            onBookletChanged = { bookletCode = it.uppercase().take(2) },
+                            onBookletChanged = { bookletCode = it.uppercase(TurkishText.LOCALE).take(2) },
                             onLessonMenuChanged = { lessonMenuOpen = it },
-                            onLessonSelected = { selectedLesson = it; lessonMenuOpen = false },
+                            onLessonSelected = { selectedLesson = it; lessonMenuOpen = false; onlyReview = false },
                             onPdf = ::createStudentPdf,
                             onDelete = { deleteDialogOpen = true }
                         )
+                    }
+                    if (reviewAnswers.isNotEmpty()) {
+                        item {
+                            ReviewQuestionsCard(
+                                count = reviewAnswers.size,
+                                onlyReview = showOnlyReview,
+                                onToggle = { onlyReview = !showOnlyReview }
+                            )
+                        }
                     }
                     if (visibleAnswers.isEmpty()) {
                         item {
@@ -408,8 +492,11 @@ fun StudentPaperDetailScreen(
                         items(visibleAnswers, key = { it.questionId }) { answer ->
                             QuestionAnswerRow(
                                 answer = answer,
+                                lessonName = questionLessonPrefix(answer.questionId)
+                                    ?.takeIf { showOnlyReview && lessonPrefixes.size > 1 }
+                                    ?.let(workspace.lessonNames::nameOf),
                                 evaluation = evaluations[answer.questionId],
-                                manuallyEdited = scanRepository.isManuallyCorrected(scanRecordId, answer.questionId),
+                                manuallyEdited = answer.questionId in correctedQuestions,
                                 onChoiceClick = { choice ->
                                     setManualAnswer(
                                         answer.questionId,
@@ -447,6 +534,7 @@ private fun MetadataEditor(
     bookletCode: String,
     selectedLesson: String?,
     lessonPrefixes: List<String>,
+    lessonName: (String) -> String,
     lessonMenuOpen: Boolean,
     status: String,
     pdfEnabled: Boolean,
@@ -498,7 +586,7 @@ private fun MetadataEditor(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text("Ders", fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(selectedLesson?.let(::examLessonDisplayName) ?: "Tümü", fontSize = OptikTextSize.micro)
+                        Text(selectedLesson?.let(lessonName) ?: "Tümü", fontSize = OptikTextSize.micro)
                     }
                 }
                 DropdownMenu(
@@ -508,7 +596,7 @@ private fun MetadataEditor(
                     DropdownMenuItem(text = { Text("Tümü") }, onClick = { onLessonSelected(null) })
                     lessonPrefixes.forEach { prefix ->
                         DropdownMenuItem(
-                            text = { Text(examLessonDisplayName(prefix)) },
+                            text = { Text(lessonName(prefix)) },
                             onClick = { onLessonSelected(prefix) }
                         )
                     }
@@ -555,9 +643,30 @@ private fun MetadataEditor(
     }
 }
 
+/** Takes the teacher straight to the marks the camera could not decide. */
+@Composable
+private fun ReviewQuestionsCard(count: Int, onlyReview: Boolean, onToggle: () -> Unit) {
+    val warning = OptikTheme.status.warning
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clickable(onClick = onToggle),
+        shape = OptikShape.md,
+        color = warning.container,
+        contentColor = warning.content
+    ) {
+        Text(
+            if (onlyReview) "Kontrol gereken $count soru gösteriliyor · tümünü göster"
+            else "! $count soru kontrol gerektiriyor · yalnız bunları göster",
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            fontSize = OptikTextSize.small,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
 @Composable
 private fun QuestionAnswerRow(
     answer: RecordedAnswer,
+    lessonName: String?,
     evaluation: QuestionEvaluation?,
     manuallyEdited: Boolean,
     onChoiceClick: (String) -> Unit,
@@ -581,6 +690,15 @@ private fun QuestionAnswerRow(
         }
     }
 
+    if (lessonName != null) {
+        Text(
+            lessonName,
+            modifier = Modifier.padding(start = 18.dp, top = 8.dp),
+            fontSize = OptikTextSize.small,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -689,7 +807,7 @@ private fun StudentResultSummaryBar(metrics: ExamPaperMetrics?) {
 }
 
 private fun questionStateLabel(answer: RecordedAnswer, evaluation: QuestionEvaluation?): String =
-    when (evaluation?.state) {
+    if (evaluation?.doubleMarked == true) "Çift işaret" else when (evaluation?.state) {
         QuestionEvaluationState.CORRECT -> "Doğru"
         QuestionEvaluationState.WRONG -> "Yanlış"
         QuestionEvaluationState.BLANK -> "Boş"
@@ -714,4 +832,4 @@ private fun studentResultFileName(examName: String, studentName: String, student
     return "$exam-$student-sonuc.pdf"
 }
 
-private fun formatNet(value: Double): String = String.format(Locale.US, "%.2f", value)
+private fun formatNet(value: Double): String = String.format(TurkishText.LOCALE, "%.2f", value)

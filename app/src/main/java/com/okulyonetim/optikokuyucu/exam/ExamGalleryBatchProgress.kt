@@ -1,6 +1,5 @@
 package com.okulyonetim.optikokuyucu.exam
 
-import com.okulyonetim.optikokuyucu.student.StudentNumber
 
 /** Immutable progress state for a user-started multi-image exam import. */
 data class ExamGalleryBatchProgress(
@@ -36,22 +35,3 @@ data class ExamGalleryBatchProgress(
         }
     }
 }
-
-/** Returns every existing exam paper for one readable normalized student number. */
-fun Exam.papersForStudentNumber(studentNumber: String): List<ExamPaperLink> {
-    val normalized = StudentNumber.normalize(studentNumber)
-    if (normalized.isBlank()) return emptyList()
-    return papers.filter {
-        StudentNumber.normalize(it.studentNumber) == normalized
-    }
-}
-
-fun Exam.paperForStudentNumber(studentNumber: String): ExamPaperLink? =
-    papersForStudentNumber(studentNumber).firstOrNull()
-
-/**
- * Blank/unreadable numbers are intentionally not treated as duplicates so they can still be reviewed
- * and corrected manually from the student-paper detail screen.
- */
-fun Exam.containsStudentNumber(studentNumber: String): Boolean =
-    paperForStudentNumber(studentNumber) != null

@@ -145,12 +145,29 @@ object BubbleInkSamplingGeometry {
             normalizedAbsDx >= BACKGROUND_DIAGONAL_MIN_AXIS &&
             normalizedAbsDy >= BACKGROUND_DIAGONAL_MIN_AXIS
 
-    fun contrastScore(markMean: Double, localBackground: Double): Double =
-        ((localBackground - markMean) / 255.0).coerceIn(0.0, 1.0)
+    /**
+     * Ink darkness relative to the paper right next to the bubble.
+     *
+     * The score used to be divided by the fixed value 255, so the same pencil mark scored half as
+     * much on a sheet photographed in half the light and was silently read as blank. Dividing by the
+     * local paper brightness makes the score depend on the pencil, not on the room. At the paper
+     * brightness of a normally lit sheet ([REFERENCE_PAPER_LUMA]) the result is identical to the old
+     * formula, so the tuned decision thresholds keep their meaning.
+     */
+    fun contrastScore(markMean: Double, localBackground: Double): Double {
+        val paper = localBackground.coerceAtLeast(MIN_PAPER_LUMA)
+        return ((localBackground - markMean) / paper * (REFERENCE_PAPER_LUMA / 255.0)).coerceIn(0.0, 1.0)
+    }
 
     private const val MARK_INNER_RATIO = 0.50
     private const val MARK_OUTER_RATIO = 0.74
     private const val BACKGROUND_INNER_RATIO = 1.18
     private const val BACKGROUND_OUTER_RATIO = 1.55
     private const val BACKGROUND_DIAGONAL_MIN_AXIS = 0.34
+
+    /** Typical paper brightness of a well-lit sheet; the decision thresholds were tuned there. */
+    private const val REFERENCE_PAPER_LUMA = 222.0
+
+    /** Below this the frame is practically black and sensor noise must not be amplified further. */
+    private const val MIN_PAPER_LUMA = 40.0
 }

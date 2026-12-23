@@ -62,6 +62,7 @@ import java.time.format.DateTimeParseException
 import java.util.Locale
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.text.TurkishText
 
 private data class ExamTemplateOption(
     val name: String,
@@ -92,7 +93,7 @@ fun NewExamScreen(
     val repository = remember(context) { FileExamRepository(appContext) }
     val settingsRepository = remember(context) { AppSettingsRepository(appContext) }
     val roster = remember(context) { FileStudentRosterRepository(appContext).list() }
-    val classNames = remember(roster) { roster.map { it.className }.distinct().sorted() }
+    val classNames = remember(roster) { roster.map { it.className }.distinct().sortedWith(TurkishText.CLASS_ORDER) }
     val existingExam = remember(examId) { examId?.let(repository::load) }
     val configuredSchoolName = remember(settingsRepository) { settingsRepository.load().schoolName }
     val schoolOptions = remember(configuredSchoolName, existingExam?.schoolName) {
@@ -108,7 +109,7 @@ fun NewExamScreen(
             .distinctBy { it.lowercase(Locale.forLanguageTag("tr-TR")) }
             .sortedBy { it.lowercase(Locale.forLanguageTag("tr-TR")) }
     }
-    var options by remember(context) { mutableStateOf(loadExamTemplateOptions(appContext)) }
+    var options by remember(context) { mutableStateOf(loadExamTemplateOptions(appContext, existingExam?.templateSelection)) }
     val activeSelection = remember(context) { FileActiveTemplateSelectionRepository(appContext).load() }
 
     val initialTemplate = remember(existingExam, options, activeSelection) {
@@ -143,6 +144,7 @@ fun NewExamScreen(
         )
     }
     var subjectName by remember { mutableStateOf(existingExam?.subjectName.orEmpty()) }
+    var folderName by remember { mutableStateOf(existingExam?.folderName.orEmpty()) }
     var dateText by remember { mutableStateOf(existingExam?.let { formatExamEditorDate(it.examDateEpochDay) } ?: todayText()) }
     var selectedTemplate by remember { mutableStateOf(initialTemplate) }
 
@@ -241,7 +243,7 @@ fun NewExamScreen(
     }
 
     fun refreshTemplateOptions() {
-        val refreshed = loadExamTemplateOptions(appContext)
+        val refreshed = loadExamTemplateOptions(appContext, existingExam?.templateSelection)
         if (refreshed.isEmpty()) return
         options = refreshed
         val allowed = refreshed.filter { templateCompatible(it.examMode, structureMode) }.ifEmpty { refreshed }
@@ -278,9 +280,16 @@ fun NewExamScreen(
         ).show()
     }
 
-    val selectedParticipants = roster.filter { student ->
-        student.className in selectedClasses || student.identityKey in selectedStudentKeys
+    // Students who left the school are no longer in the roster but did sit this exam; editing the
+    // exam's name must not remove them from it.
+    val formerParticipants = remember(existingExam, roster) {
+        val rosterKeys = roster.mapTo(hashSetOf()) { it.identityKey }
+        existingExam?.participants.orEmpty().filterNot { it.identityKey in rosterKeys }
     }
+    val selectedParticipants = roster
+        .filter { student -> student.className in selectedClasses || student.identityKey in selectedStudentKeys }
+        .map { student -> ExamParticipant(student.studentNumber, student.fullName, student.className) } +
+        formerParticipants
     val designerBackedForm = selectedTemplate.selection.source == ActiveTemplateSource.DESIGNER_DOCUMENT
     val singleSubjectExam = structureMode == ExamStructureMode.SINGLE
     val officialMebScoring = isOfficialMebType(scoringType)
@@ -343,38 +352,37 @@ fun NewExamScreen(
                             } else emptyMap()
                         )
                     }
-                    val participants = selectedParticipants.map { student ->
-                        ExamParticipant(
-                            studentNumber = student.studentNumber,
-                            studentName = student.fullName,
-                            className = student.className
-                        )
-                    }
-                    val saved = existingExam?.copy(
-                        name = examName.trim(),
-                        schoolName = schoolName.trim(),
-                        templateSelection = selectedTemplate.selection,
-                        subjectName = if (singleSubjectExam) subjectName.trim() else "",
-                        wrongAnswerPolicy = if (officialMebScoring) WrongAnswerPolicy.THREE_WRONG_ONE_CORRECT else wrongPolicy,
-                        examDateEpochDay = requireNotNull(parsedDate).toEpochDay(),
-                        participants = participants,
-                        bookletCount = bookletCount,
-                        personalizedFormsEnabled = personalizedFormsEnabled,
-                        scoringConfiguration = scoringConfiguration
-                    ) ?: ExamFactory.create(
+                    val participants = selectedParticipants
+                    if (existingExam != null) {
+                        // Applied to the stored exam, so papers added since this page was opened stay.
+                        repository.update(existingExam.id) { current ->
+                            current.copy(
+                                name = examName.trim(),
+                                schoolName = schoolName.trim(),
+                                templateSelection = selectedTemplate.selection,
+                                subjectName = if (singleSubjectExam) subjectName.trim() else "",
+                                wrongAnswerPolicy = if (officialMebScoring) WrongAnswerPolicy.THREE_WRONG_ONE_CORRECT else wrongPolicy,
+                                folderName = folderName.trim(),
+                                examDateEpochDay = requireNotNull(parsedDate).toEpochDay(),
+                                participants = participants,
+                                bookletCount = bookletCount,
+                                personalizedFormsEnabled = personalizedFormsEnabled,
+                                scoringConfiguration = scoringConfiguration
+                            )
+                        }
+                    } else ExamFactory.create(
                         name = examName,
                         schoolName = schoolName,
                         templateSelection = selectedTemplate.selection,
                         examDateEpochDay = requireNotNull(parsedDate).toEpochDay(),
                         subjectName = if (singleSubjectExam) subjectName else "",
                         wrongAnswerPolicy = if (officialMebScoring) WrongAnswerPolicy.THREE_WRONG_ONE_CORRECT else wrongPolicy,
+                        folderName = folderName,
                         participants = participants,
                         bookletCount = bookletCount,
                         personalizedFormsEnabled = personalizedFormsEnabled,
                         scoringConfiguration = scoringConfiguration
-                    )
-                    repository.save(saved)
-                    saved
+                    ).also(repository::save)
                 }.onSuccess { exam ->
                     feedback.success(if (existingExam == null) "Sınav kaydedildi." else "Sınav güncellendi.")
                     onSaved(exam.id)
@@ -412,6 +420,7 @@ fun NewExamScreen(
                 description = if (existingExam == null) "Sınavın adını, okulunu ve tarihini belirleyin." else "Sınav bilgilerini güncelleyin."
             ) {
                 RoundedExamField(examName, { examName = it }, "Sınav Adı *", "✎")
+                RoundedExamField(folderName, { folderName = it }, "Klasör (isteğe bağlı)", "▤")
                 Box(modifier = Modifier.fillMaxWidth()) {
                     ExamSelectField(
                         label = "Okul *",
@@ -667,7 +676,7 @@ fun NewExamScreen(
                 Box(modifier = Modifier.fillMaxWidth()) {
                     ExamSelectField(
                         "Toplu Sınıf Seçimi",
-                        if (selectedClasses.isEmpty()) "Sınıf seçin" else selectedClasses.sorted().joinToString(", "),
+                        if (selectedClasses.isEmpty()) "Sınıf seçin" else selectedClasses.sortedWith(TurkishText.CLASS_ORDER).joinToString(", "),
                         "S"
                     ) { classMenuOpen = true }
                     DropdownMenu(
@@ -895,7 +904,11 @@ private fun templateMeta(option: ExamTemplateOption): String {
     return listOfNotNull(mode, preset).joinToString(" · ")
 }
 
-private fun loadExamTemplateOptions(context: android.content.Context): List<ExamTemplateOption> {
+/** [required] is the form an existing exam already uses; it is offered even when a newer version exists. */
+private fun loadExamTemplateOptions(
+    context: android.content.Context,
+    required: ActiveTemplateSelection?
+): List<ExamTemplateOption> {
     val hiddenReadyKeys = ReadyTemplateVisibilityRepository(context).hiddenKeys()
     val visibleStarters = DesignerStarterTemplates.all().filterNot { document ->
         ReadyTemplateVisibilityRepository.starterKey(document.id, document.version) in hiddenReadyKeys
@@ -928,9 +941,21 @@ private fun loadExamTemplateOptions(context: android.content.Context): List<Exam
         listOf(ExamTemplateOption(ActiveOmrTemplateDefaults.displayName, ActiveOmrTemplateDefaults.selection))
     } else emptyList()
 
-    return (defaultOptions + designerOptions).ifEmpty {
+    val available = (defaultOptions + designerOptions).ifEmpty {
         listOf(ExamTemplateOption(ActiveOmrTemplateDefaults.displayName, ActiveOmrTemplateDefaults.selection))
     }
+    if (required == null || available.any { it.selection == required }) return available
+    val document = (savedDocuments + DesignerStarterTemplates.all()).firstOrNull {
+        it.id == required.templateId && it.version == required.templateVersion
+    }
+    return listOf(
+        ExamTemplateOption(
+            name = "${document?.name ?: required.templateId} · bu sınavın formu (v${required.templateVersion})",
+            selection = required,
+            examMode = document?.formSpec?.examMode ?: DesignerExamMode.UNSPECIFIED,
+            examPreset = document?.formSpec?.examPreset ?: DesignerExamPreset.CUSTOM
+        )
+    ) + available
 }
 
 private fun loadScoringLessonOptions(

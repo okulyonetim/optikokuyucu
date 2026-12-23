@@ -51,4 +51,33 @@ class DesignerDocumentSavePolicyTest {
         assertEquals(edited, resolved)
         assertEquals(2, resolved.version)
     }
+
+    @Test
+    fun `moving bubbles of a printed form creates a new version`() {
+        val stored = DesignerStarterTemplates.questions20Abcd()
+        val moved = stored.copy(
+            components = stored.components.map { component ->
+                if (component is QuestionGroupComponent) component.copy(firstChoiceX = component.firstChoiceX + 4.0)
+                else component
+            }
+        )
+        val later = stored.copy(version = 5)
+
+        val unused = DesignerDocumentSavePolicy.resolveForSave(moved, listOf(stored), isInUse = { false })
+        val printed = DesignerDocumentSavePolicy.resolveForSave(moved, listOf(stored, later), isInUse = { true })
+
+        assertEquals(stored.version, unused.version)
+        assertEquals(6, printed.version)
+        assertEquals(moved.components, printed.components)
+    }
+
+    @Test
+    fun `renaming a printed form keeps its version`() {
+        val stored = DesignerStarterTemplates.questions20Abcd()
+        val renamed = stored.copy(name = "Yeni ad")
+
+        val resolved = DesignerDocumentSavePolicy.resolveForSave(renamed, listOf(stored), isInUse = { true })
+
+        assertEquals(renamed, resolved)
+    }
 }

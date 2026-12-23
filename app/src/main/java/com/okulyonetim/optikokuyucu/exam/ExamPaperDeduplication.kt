@@ -2,7 +2,7 @@ package com.okulyonetim.optikokuyucu.exam
 
 import com.okulyonetim.optikokuyucu.student.StudentNumber
 import com.okulyonetim.optikokuyucu.student.StudentSchoolIdentity
-import java.util.Locale
+import com.okulyonetim.optikokuyucu.text.TurkishText
 
 /**
  * Stable exam-paper identity policy.
@@ -64,6 +64,16 @@ internal object ExamPaperDeduplication {
         return exam.copy(papers = exam.papers.filter { it.scanRecordId in winnerIds })
     }
 
+    /** Exam participants whose paper has not been read yet, in class and name order. */
+    fun participantsWithoutPaper(exam: Exam): List<ExamParticipant> = exam.participants
+        .filter { participant ->
+            matchingPapers(exam, participant.studentNumber, participant.className, participant.studentName).isEmpty()
+        }
+        .sortedWith(
+            compareBy<ExamParticipant, String>(TurkishText.CLASS_ORDER) { it.className }
+                .thenBy(TurkishText.ORDER) { it.studentName }
+        )
+
     private fun sameStudent(
         firstNumber: String,
         firstClass: String,
@@ -93,8 +103,6 @@ internal object ExamPaperDeduplication {
         return firstGrade == null && secondGrade == null
     }
 
-    private fun normalizeName(value: String): String = value
-        .trim()
-        .replace(Regex("\\s+"), " ")
-        .lowercase(Locale.ROOT)
+    private fun normalizeName(value: String): String =
+        TurkishText.searchKey(value).replace(Regex("\\s+"), " ")
 }

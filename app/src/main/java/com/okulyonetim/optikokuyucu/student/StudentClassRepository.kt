@@ -6,6 +6,7 @@ import com.okulyonetim.optikokuyucu.storage.AtomicFiles
 import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
+import com.okulyonetim.optikokuyucu.text.TurkishText
 
 data class StudentClassEntry(
     val gradeLevel: Int,
@@ -52,7 +53,7 @@ class FileStudentClassRepository(context: Context) : StudentClassRepository {
         .orEmpty()
         .mapNotNull(::decode)
         .distinctBy { it.className }
-        .sortedWith(compareBy<StudentClassEntry> { it.gradeLevel }.thenBy { it.branch })
+        .sortedWith(compareBy<StudentClassEntry> { it.gradeLevel }.thenBy(TurkishText.ORDER) { it.branch })
 
     override fun delete(entry: StudentClassEntry): Boolean {
         val file = fileFor(entry.normalized())

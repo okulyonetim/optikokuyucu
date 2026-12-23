@@ -567,13 +567,14 @@ fun OmrDesignerScreen(
             }
         }
 
-        DesignerPdfExportCard(document = document)
+        DesignerPdfExportCard(document = document, saved = document in savedDocuments || document in starters)
 
         Button(
             modifier = Modifier.fillMaxWidth(),
             enabled = readability.canSave,
             onClick = {
                 saveStatus = runCatching {
+                    val previousVersion = document.version
                     val stored = repository.save(document)
                     if (stored != document) {
                         history.reset(stored)
@@ -581,7 +582,7 @@ fun OmrDesignerScreen(
                         selection = null
                     }
                     savedDocuments = repository.list()
-                    "Şablon cihazda kaydedildi · v${stored.version} ✓"
+                    formSavedMessage(stored, previousVersion)
                 }.getOrElse { error ->
                     "Kaydetme hatası: ${error.message ?: error.javaClass.simpleName}"
                 }

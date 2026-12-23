@@ -81,7 +81,7 @@ class ExamPaperRegistrarTest {
             examId = "exam",
             record = newRecord,
             linkedAtEpochMs = 20L,
-            replaceScanRecordId = "old-scan"
+            replaceScanRecordIds = listOf("old-scan")
         )
 
         assertEquals(1, updated.papers.size)

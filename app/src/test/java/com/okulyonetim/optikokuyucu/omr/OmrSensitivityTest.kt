@@ -2,9 +2,14 @@ package com.okulyonetim.optikokuyucu.omr
 
 import com.okulyonetim.optikokuyucu.omr.bubble.OmrSensitivity
 import com.okulyonetim.optikokuyucu.omr.bubble.OmrSensitivityPolicy
+import com.okulyonetim.optikokuyucu.omr.markgrid.MarkColumnRead
 import com.okulyonetim.optikokuyucu.omr.markgrid.MarkColumnState
 import com.okulyonetim.optikokuyucu.omr.markgrid.MarkGridDecisionEngine
+import com.okulyonetim.optikokuyucu.omr.markgrid.MarkGridRead
+import com.okulyonetim.optikokuyucu.omr.markgrid.MarkGridReadResult
+import com.okulyonetim.optikokuyucu.omr.template.OmrRecognitionBindings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OmrSensitivityTest {
@@ -20,11 +25,11 @@ class OmrSensitivityTest {
     }
 
     @Test
-    fun `high profile can accept a light isolated mark without changing normal behavior`() {
+    fun `a light isolated mark is accepted by the high profile and flagged by the others`() {
         val scores = mapOf("0" to 0.02, "1" to 0.10, "2" to 0.02, "3" to 0.02)
 
         assertEquals(
-            MarkColumnState.BLANK,
+            MarkColumnState.SUSPICIOUS,
             MarkGridDecisionEngine.classify(scores, OmrSensitivity.NORMAL).state
         )
         assertEquals(
@@ -32,8 +37,32 @@ class OmrSensitivityTest {
             MarkGridDecisionEngine.classify(scores, OmrSensitivity.HIGH).state
         )
         assertEquals(
-            MarkColumnState.BLANK,
+            MarkColumnState.SUSPICIOUS,
             MarkGridDecisionEngine.classify(scores, OmrSensitivity.LOW).state
         )
+    }
+
+    @Test
+    fun `a row whose bubbles are all slightly dark stays blank`() {
+        val scores = mapOf("A" to 0.11, "B" to 0.09, "C" to 0.10, "D" to 0.08)
+
+        assertEquals(MarkColumnState.BLANK, MarkGridDecisionEngine.classify(scores).state)
+    }
+
+    @Test
+    fun `a faint first digit never shortens the student number`() {
+        fun column(id: String, digit: String, score: Double): MarkColumnRead {
+            val decision = MarkGridDecisionEngine.classify(
+                (0..9).associate { "$it" to if ("$it" == digit) score else 0.02 }
+            )
+            return MarkColumnRead(id, decision.state, decision.selectedValue, decision.confidence, decision.scores)
+        }
+        val grid = MarkGridRead(
+            "number-1",
+            listOf(column("1", "4", 0.115), column("2", "1", 0.40), column("3", "2", 0.40))
+        )
+
+        assertEquals(MarkColumnState.SUSPICIOUS, grid.columns.first().state)
+        assertNull(OmrRecognitionBindings("number-1").studentNumber(MarkGridReadResult(listOf(grid))))
     }
 }

@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import java.util.Properties
+import com.okulyonetim.optikokuyucu.storage.LocalDataRevision
 
 internal object ScanRecordImmutabilityPolicy {
     fun validateExisting(stored: ScanRecord, incoming: ScanRecord) {
@@ -21,6 +22,12 @@ interface ScanRecordRepository {
     fun load(id: String): ScanRecord?
     fun list(): List<ScanRecord>
     fun delete(id: String): Boolean
+
+    /**
+     * Loads only the given records. Screens and sync work on one exam; reading every scan ever made
+     * for that is what made them slower with each new exam.
+     */
+    fun loadAll(ids: Collection<String>): List<ScanRecord> = ids.distinct().mapNotNull(::load)
 }
 
 internal object ManualAnswerOverrideApplier {
@@ -118,6 +125,7 @@ class FileScanRecordRepository(
         val file = fileFor(id)
         val deleted = !file.exists() || file.delete()
         if (deleted) correctionFileFor(id).delete()
+        LocalDataRevision.bump()
         return deleted
     }
 
@@ -127,6 +135,9 @@ class FileScanRecordRepository(
         return AtomicFiles.readOrNull(file, "OMR kaydı") { ScanRecordCodec.decode(it) }
             ?.takeIf { it.id == id }
     }
+
+    /** Teacher corrections of one scan; the raw record itself never changes. */
+    fun manualAnswers(recordId: String): Map<String, String> = loadManualOverrides(recordId)
 
     private fun loadManualOverrides(id: String): Map<String, String> {
         val file = correctionFileFor(id)
@@ -140,6 +151,7 @@ class FileScanRecordRepository(
 
     private fun saveManualOverrides(id: String, overrides: Map<String, String>) {
         val destination = correctionFileFor(id)
+        LocalDataRevision.bump()
         if (overrides.isEmpty()) {
             destination.delete()
             return
@@ -152,6 +164,8 @@ class FileScanRecordRepository(
         }.toByteArray()
         AtomicFiles.writeBytes(destination, bytes)
     }
+
+    internal fun storedFiles(id: String): List<File> = listOf(fileFor(id), correctionFileFor(id))
 
     private fun fileFor(id: String): File = File(directory, keyFor(id) + FILE_SUFFIX)
     private fun correctionFileFor(id: String): File = File(directory, keyFor(id) + CORRECTION_SUFFIX)

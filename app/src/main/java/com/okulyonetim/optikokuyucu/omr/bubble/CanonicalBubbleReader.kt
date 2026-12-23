@@ -6,6 +6,8 @@ import com.okulyonetim.optikokuyucu.omr.template.BubbleSpec
 import com.okulyonetim.optikokuyucu.omr.template.OmrTemplate
 import org.opencv.core.Mat
 import kotlin.math.hypot
+import com.okulyonetim.optikokuyucu.omr.markgrid.MarkColumnState
+import com.okulyonetim.optikokuyucu.omr.markgrid.MarkGridDecisionEngine
 
 /**
  * Confidence-based classical-CV bubble reader.
@@ -81,68 +83,28 @@ class CanonicalBubbleReader(
         radius: Double
     ): Double = BubbleInkScorer.score(gray, center, radius)
 
+    /** Questions and mark grids share one decision engine; only the faint-mark floor differs. */
     private fun classifyRow(
         questionId: String,
         scores: Map<String, Double>
     ): QuestionRead {
-        val thresholds = OmrSensitivityPolicy.thresholds(sensitivity)
-        val sorted = scores.entries.sortedByDescending { it.value }
-        val best = sorted.getOrNull(0)
-        val second = sorted.getOrNull(1)
-        if (best == null) {
-            return QuestionRead(questionId, QuestionState.BLANK, null, 0.0, scores)
-        }
-
-        val bestScore = best.value
-        val secondScore = second?.value ?: 0.0
-        val gap = bestScore - secondScore
-        val strongMarkCount = sorted.count { it.value >= thresholds.strongMarkScore }
-
-        return when {
-            bestScore < thresholds.minMarkScore ->
-                QuestionRead(questionId, QuestionState.BLANK, null, 1.0 - bestScore, scores)
-
-            // Two independently strong fills are a double mark even if glare/shadow makes one
-            // visibly lighter than the other. Requiring nearly equal darkness caused real double
-            // marks to collapse into a single answer when illumination was spatially uneven.
-            strongMarkCount >= 2 ->
-                QuestionRead(
-                    questionId,
-                    QuestionState.DOUBLE_MARK,
-                    null,
-                    (secondScore / thresholds.strongMarkScore).coerceIn(0.0, 1.0),
-                    scores
-                )
-
-            // A weaker second candidate is accepted as double only when it is close to the winner.
-            // This preserves rejection of erase residue, print dirt and other weak secondary traces.
-            secondScore >= thresholds.doubleMarkScore && gap < thresholds.doubleGap ->
-                QuestionRead(
-                    questionId,
-                    QuestionState.DOUBLE_MARK,
-                    null,
-                    (1.0 - gap / thresholds.doubleGap).coerceIn(0.0, 1.0),
-                    scores
-                )
-
-            gap >= thresholds.confidentGap ->
-                QuestionRead(
-                    questionId,
-                    QuestionState.MARKED,
-                    best.key,
-                    ((bestScore * 0.65) + (gap * 1.8 * 0.35)).coerceIn(0.0, 1.0),
-                    scores
-                )
-
-            else ->
-                QuestionRead(
-                    questionId,
-                    QuestionState.SUSPICIOUS,
-                    best.key,
-                    (bestScore * 0.55).coerceIn(0.0, 1.0),
-                    scores
-                )
-        }
+        val decision = MarkGridDecisionEngine.classify(
+            scores = scores,
+            sensitivity = sensitivity,
+            faintFloorRatio = MarkGridDecisionEngine.QUESTION_FAINT_FLOOR
+        )
+        return QuestionRead(
+            questionId = questionId,
+            state = when (decision.state) {
+                MarkColumnState.MARKED -> QuestionState.MARKED
+                MarkColumnState.BLANK -> QuestionState.BLANK
+                MarkColumnState.DOUBLE_MARK -> QuestionState.DOUBLE_MARK
+                MarkColumnState.SUSPICIOUS -> QuestionState.SUSPICIOUS
+            },
+            selectedChoice = decision.selectedValue,
+            confidence = decision.confidence,
+            choiceScores = scores
+        )
     }
 }
 

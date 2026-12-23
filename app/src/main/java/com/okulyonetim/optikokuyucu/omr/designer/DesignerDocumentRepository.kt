@@ -7,6 +7,11 @@ import com.okulyonetim.optikokuyucu.school.SchoolPortalManager
 import com.okulyonetim.optikokuyucu.storage.AtomicFiles
 import java.io.File
 import java.util.Base64
+import com.okulyonetim.optikokuyucu.exam.FileExamRepository
+import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSelection
+import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSource
+import com.okulyonetim.optikokuyucu.omr.template.FileActiveTemplateSelectionRepository
+import com.okulyonetim.optikokuyucu.text.TurkishText
 
 interface DesignerDocumentRepository {
     fun save(document: DesignerDocument): DesignerDocument
@@ -16,16 +21,24 @@ interface DesignerDocumentRepository {
 }
 
 internal object DesignerDocumentSavePolicy {
+    /**
+     * A form is edited in place until somebody depends on its geometry. Once it has been printed or
+     * chosen for an exam ([isInUse]), moving a bubble in the same version would make the sheets that
+     * are already on paper read as wrong answers, so the change is stored as a new version instead.
+     */
     fun resolveForSave(
         document: DesignerDocument,
         existing: List<DesignerDocument>,
-        immutableBaselines: List<DesignerDocument> = emptyList()
+        immutableBaselines: List<DesignerDocument> = emptyList(),
+        isInUse: (DesignerDocument) -> Boolean = { false }
     ): DesignerDocument {
-        val exactStoredVersionExists = existing.any { candidate ->
-            candidate.id == document.id && candidate.version == document.version
-        }
-        return if (exactStoredVersionExists) {
-            document
+        val stored = existing.firstOrNull { it.id == document.id && it.version == document.version }
+        return if (stored != null) {
+            if (hasSameGeometry(stored, document) || !isInUse(stored)) {
+                document
+            } else {
+                document.copy(version = existing.filter { it.id == document.id }.maxOf { it.version } + 1)
+            }
         } else {
             DesignerTemplateVersioning.resolveForSave(
                 document = document,
@@ -34,6 +47,26 @@ internal object DesignerDocumentSavePolicy {
             )
         }
     }
+
+    /** Names, texts and pictures may change freely; only what the camera samples counts. */
+    fun hasSameGeometry(first: DesignerDocument, second: DesignerDocument): Boolean =
+        runCatching {
+            DesignerTemplateCompiler.compile(first).copy(version = 1) ==
+                DesignerTemplateCompiler.compile(second).copy(version = 1)
+        }.getOrDefault(false)
+}
+
+/** Remembers which form versions have left the app as a PDF and may therefore exist on paper. */
+class FormPrintRegistry(context: Context) {
+    private val prefs = context.getSharedPreferences("omr-printed-forms", Context.MODE_PRIVATE)
+
+    fun markPrinted(document: DesignerDocument) {
+        prefs.edit().putBoolean(key(document), true).apply()
+    }
+
+    fun isPrinted(document: DesignerDocument): Boolean = prefs.getBoolean(key(document), false)
+
+    private fun key(document: DesignerDocument): String = "${document.id}@${document.version}"
 }
 
 /** Fully offline repository with account ownership enforced for user-initiated mutations. */
@@ -41,6 +74,7 @@ class FileDesignerDocumentRepository(context: Context) : DesignerDocumentReposit
     private val appContext = context.applicationContext
     private val directory = File(appContext.filesDir, DIRECTORY_NAME).apply { mkdirs() }
     private val ownershipStore = SchoolFormOwnershipStore(appContext)
+    private val printRegistry = FormPrintRegistry(appContext)
 
     init {
         AtomicFiles.cleanStaleTemporaries(directory)
@@ -56,10 +90,18 @@ class FileDesignerDocumentRepository(context: Context) : DesignerDocumentReposit
 
     private fun persistLocked(document: DesignerDocument, trustedCloudSync: Boolean): DesignerDocument {
         val existing = listUnscoped()
+        if (trustedCloudSync) {
+            // An older app version may have moved bubbles inside the same version number. Sheets read
+            // on this phone belong to the local geometry, so that one is kept.
+            existing.firstOrNull { it.id == document.id && it.version == document.version }
+                ?.takeIf { !DesignerDocumentSavePolicy.hasSameGeometry(it, document) && isInUse(it) }
+                ?.let { return it }
+        }
         val resolved = DesignerDocumentSavePolicy.resolveForSave(
             document = document,
             existing = existing,
-            immutableBaselines = DesignerStarterTemplates.all()
+            immutableBaselines = DesignerStarterTemplates.all(),
+            isInUse = ::isInUse
         )
         val target = fileFor(resolved.id, resolved.version)
         val profile = activeProfile()
@@ -93,8 +135,25 @@ class FileDesignerDocumentRepository(context: Context) : DesignerDocumentReposit
         }
 
         AtomicFiles.writeBytes(target, DesignerDocumentCodec.encode(resolved))
+        if (!trustedCloudSync && resolved.version != document.version) followActiveSelection(document, resolved)
         return resolved
     }
+
+    private fun isInUse(document: DesignerDocument): Boolean =
+        printRegistry.isPrinted(document) ||
+            FileExamRepository(appContext).listAllAccounts().any { it.templateSelection == selectionOf(document) }
+
+    /** The form chosen for quick scanning follows the edit; exams keep the version they were made with. */
+    private fun followActiveSelection(previous: DesignerDocument, next: DesignerDocument) {
+        val repository = FileActiveTemplateSelectionRepository(appContext)
+        if (repository.load() == selectionOf(previous)) repository.save(selectionOf(next))
+    }
+
+    private fun selectionOf(document: DesignerDocument) = ActiveTemplateSelection(
+        source = ActiveTemplateSource.DESIGNER_DOCUMENT,
+        templateId = document.id,
+        templateVersion = document.version
+    )
 
     /** Returns null (and logs) for an unreadable file instead of crashing the screen that opened it. */
     override fun load(id: String, version: Int): DesignerDocument? {
@@ -119,7 +178,7 @@ class FileDesignerDocumentRepository(context: Context) : DesignerDocumentReposit
         .asSequence()
         .filter { it.isFile && it.extension == EXTENSION }
         .mapNotNull(::readDocument)
-        .sortedWith(compareBy<DesignerDocument> { it.name }.thenByDescending { it.version })
+        .sortedWith(compareBy<DesignerDocument, String>(TurkishText.ORDER) { it.name }.thenByDescending { it.version })
         .toList()
 
     override fun delete(id: String, version: Int): Boolean {
@@ -138,6 +197,8 @@ class FileDesignerDocumentRepository(context: Context) : DesignerDocumentReposit
 
     private fun activeProfile() =
         runCatching { SchoolPortalManager.get(appContext).cachedSession()?.profile }.getOrNull()
+
+    internal fun storedFile(document: DesignerDocument): File = fileFor(document.id, document.version)
 
     private fun fileFor(id: String, version: Int): File {
         require(id.isNotBlank())

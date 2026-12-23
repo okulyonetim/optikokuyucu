@@ -161,6 +161,17 @@ Desteklenmeyen veya yeniden tarama gerektirecek durumlar:
 - Yerel veri: sonraki fazda Room/SQLite.
 - Bulut: zorunlu değildir; gelecekte opsiyonel senkronizasyon katmanı olarak eklenebilir.
 
+## Veri kuralları
+
+- Ham tarama kaydı değişmez; öğretmen düzeltmeleri ayrı dosyada tutulur.
+- Bir öğrencinin bir sınavda tek kağıdı olur. Eski kağıt yalnız öğretmen onayıyla değiştirilir (`ExamScanIntake`, `ExamPaperMetadataEditor.conflictingPapers`).
+- Sınav kaydı her zaman `ExamRepository.update` ile, tek adımda değiştirilir; kamera ve ekranlar aynı anda yazabilir.
+- Basılmış veya bir sınavda kullanılan formun geometrisi değişirse yeni form sürümü oluşur (`DesignerDocumentSavePolicy`). Eski kağıtlar eski sürümle okunur.
+- Sınav, kağıt ve tarama silme işlemleri tek yerden yapılır (`ExamDeletionService`, `ExamStorageCleaner`).
+- Yedek dosyası yalnız ekler, telefondaki kaydın üzerine yazmaz (`DeviceBackupService`). Dosya şifreli değildir.
+- Türkçe arama ve sıralama `TurkishText` ile yapılır.
+- Ekranlar sınav verisini `ExamWorkspace` ile arka planda, yalnız o sınavın kayıtlarını okuyarak yükler.
+
 ## Test stratejisi
 
 Fiziksel yazıcı olmadan sentetik test matrisi oluşturulacaktır:

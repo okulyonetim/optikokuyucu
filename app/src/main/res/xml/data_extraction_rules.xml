@@ -14,11 +14,14 @@
         <exclude domain="sharedpref" path="school-exam-catalog.xml" />
         <exclude domain="sharedpref" path="school-form-ownership.xml" />
         <exclude domain="sharedpref" path="school-cloud-sync.xml" />
+        <exclude domain="sharedpref" path="omr-review-confirmations.xml" />
+        <exclude domain="sharedpref" path="school-pending-deletions.xml" />
         <exclude domain="file" path="omr-students" />
         <exclude domain="file" path="omr-student-classes" />
         <exclude domain="file" path="omr-scan-records" />
         <exclude domain="file" path="omr-scan-images" />
         <exclude domain="file" path="omr-exams" />
+        <exclude domain="file" path="omr-exam-outcomes" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="school-portal-session.xml" />

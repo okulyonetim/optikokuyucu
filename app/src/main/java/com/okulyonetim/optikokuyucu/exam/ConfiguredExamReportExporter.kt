@@ -170,7 +170,7 @@ object ConfiguredExamReportExporter {
         config.columns.distinct().forEach { column ->
             if (column == ReportColumn.LESSONS) {
                 lessonOrder.forEach { lessonId ->
-                    blocks += metricBlock(examLessonDisplayName(lessonId), lessonId = lessonId)
+                    blocks += metricBlock(config.report.lessonName(lessonId), lessonId = lessonId)
                 }
             } else {
                 blocks += staticBlock(column, config.report.scoringType)

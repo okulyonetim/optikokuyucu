@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,35 +24,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.okulyonetim.optikokuyucu.camera.LiveOmrReadResult
-import com.okulyonetim.optikokuyucu.exam.ExamPaperLink
-import com.okulyonetim.optikokuyucu.exam.ExamPaperMetrics
-import com.okulyonetim.optikokuyucu.exam.ExamPaperRegistrar
-import com.okulyonetim.optikokuyucu.exam.ExamPaperResolution
-import com.okulyonetim.optikokuyucu.exam.ExamScoringPolicyResolver
+import com.okulyonetim.optikokuyucu.exam.ExamScanIntake
+import com.okulyonetim.optikokuyucu.exam.ExamScanProgress
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
-import com.okulyonetim.optikokuyucu.exam.papersForStudentNumber
+import com.okulyonetim.optikokuyucu.exam.ScanIntakeResult
 import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
 import com.okulyonetim.optikokuyucu.omr.diagnostics.OmrSelfTestResult
-import com.okulyonetim.optikokuyucu.omr.results.FileScanImageRepository
-import com.okulyonetim.optikokuyucu.omr.results.FileScanRecordRepository
-import com.okulyonetim.optikokuyucu.omr.results.LiveScanRecorder
-import com.okulyonetim.optikokuyucu.omr.results.StoredScanImage
-import com.okulyonetim.optikokuyucu.omr.scoring.FileAnswerKeyRepository
-import com.okulyonetim.optikokuyucu.omr.scoring.OmrScorer
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateResolver
-import com.okulyonetim.optikokuyucu.omr.template.OmrRecognitionBindingsResolver
-import com.okulyonetim.optikokuyucu.settings.CameraScanSettings
 import com.okulyonetim.optikokuyucu.settings.CameraScanSettingsRepository
-import com.okulyonetim.optikokuyucu.student.FileStudentRosterRepository
-import java.util.Locale
-import java.util.UUID
+import com.okulyonetim.optikokuyucu.text.TurkishText
+import com.okulyonetim.optikokuyucu.ui.theme.OptikOverlay
+import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 
 /** Production exam scanner with duplicate-student confirmation and a short result overlay. */
 @Composable
@@ -88,113 +74,55 @@ fun ExamScannerScreen(
         return
     }
 
-    val scanRepository = remember(context) { FileScanRecordRepository(appContext) }
-    val scanRecorder = remember(context) { LiveScanRecorder(scanRepository) }
-    val imageRepository = remember(context) { FileScanImageRepository(appContext) }
-    val studentRepository = remember(context) { FileStudentRosterRepository(appContext) }
-    val keyRepository = remember(context) { FileAnswerKeyRepository(appContext) }
-    val registrar = remember(context) { ExamPaperRegistrar(examRepository, studentRepository) }
     val cameraSettingsRepository = remember(context) { CameraScanSettingsRepository(appContext) }
     val template = resolved.template
-    val recognitionBindings = remember(template) { OmrRecognitionBindingsResolver.fromTemplate(template) }
+    val intake = remember(examId, template) { ExamScanIntake(appContext, examId, template) }
 
     var cameraSettings by remember { mutableStateOf(cameraSettingsRepository.load()) }
-    var pendingDuplicate by remember { mutableStateOf<PendingDuplicateScan?>(null) }
-    var resultSummary by remember { mutableStateOf<ExamCameraSummary?>(null) }
+    var progress by remember(examId) { mutableStateOf(ExamScanProgress.of(exam)) }
+    // The camera keeps reading while a question is open, so every open question has to be kept.
+    var pendingSheets by remember { mutableStateOf<List<ScanIntakeResult.AlreadyRead>>(emptyList()) }
+    var notice by remember { mutableStateOf<ScanNotice?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var updatingDuplicate by remember { mutableStateOf(false) }
+    var replacing by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
-        onDispose { worker.shutdownNow() }
+        // Lets a replacement that has already started finish instead of interrupting its file writes.
+        onDispose { worker.shutdown() }
     }
 
-    LaunchedEffect(resultSummary?.id) {
-        val id = resultSummary?.id ?: return@LaunchedEffect
-        delay(3_000)
-        if (resultSummary?.id == id) resultSummary = null
+    LaunchedEffect(notice) {
+        val shown = notice ?: return@LaunchedEffect
+        delay(if (shown.reasons.isEmpty()) 3_000 else 5_000)
+        if (notice === shown) notice = null
     }
 
-    fun persistRead(
-        result: LiveOmrReadResult,
-        replaceScanRecordIds: List<String> = emptyList()
-    ): ExamCameraSummary {
-        val recordId = UUID.randomUUID().toString()
-        val record = scanRecorder.record(
-            template = template,
-            result = result,
-            id = recordId
-        )
+    fun showSaved(saved: ScanIntakeResult.Saved) {
+        progress = saved.progress
+        // Sheets that need attention are announced even when the student summary is switched off.
+        if (cameraSettings.showStudentSummary || saved.reviewReasons.isNotEmpty()) notice = ScanNotice.of(saved)
+    }
 
-        var updatedExam = try {
-            registrar.register(
-                examId = examId,
-                record = record,
-                replaceScanRecordId = replaceScanRecordIds.firstOrNull()
-            )
-        } catch (error: Throwable) {
-            scanRepository.delete(record.id)
-            throw error
+    fun onSheetRead(result: LiveOmrReadResult): ScanFeedback {
+        val outcome = runCatching { intake.accept(result) }
+        mainExecutor.execute {
+            outcome.onSuccess { accepted ->
+                when (accepted) {
+                    is ScanIntakeResult.Saved -> showSaved(accepted)
+                    is ScanIntakeResult.AlreadyRead ->
+                        if (accepted.sheet.repeatedInSession) {
+                            notice = ScanNotice.alreadyRead(accepted)
+                        } else {
+                            pendingSheets = pendingSheets + accepted
+                        }
+                }
+            }.onFailure { errorMessage = it.message ?: "Kağıt kaydedilemedi." }
         }
-
-        // Older versions could create more than one paper for the same student. When the user
-        // explicitly chooses Güncelle, consolidate all old duplicate links into this single new scan.
-        val extraOldIds = replaceScanRecordIds.drop(1).toSet()
-        if (extraOldIds.isNotEmpty()) {
-            updatedExam = updatedExam.copy(
-                papers = updatedExam.papers.filterNot { it.scanRecordId in extraOldIds }
-            )
-            examRepository.save(updatedExam)
+        return when (val accepted = outcome.getOrNull()) {
+            is ScanIntakeResult.Saved ->
+                if (accepted.reviewReasons.isEmpty()) ScanFeedback.SUCCESS else ScanFeedback.NEEDS_REVIEW
+            else -> ScanFeedback.NOT_SAVED
         }
-
-        val canonical = result.canonicalLuma
-        if (canonical != null && result.canonicalWidth > 0 && result.canonicalHeight > 0) {
-            runCatching {
-                imageRepository.save(
-                    StoredScanImage(
-                        scanRecordId = record.id,
-                        width = result.canonicalWidth,
-                        height = result.canonicalHeight,
-                        luma = canonical
-                    )
-                )
-            }
-        }
-
-        replaceScanRecordIds.forEach { oldId ->
-            scanRepository.delete(oldId)
-            imageRepository.delete(oldId)
-        }
-
-        val link = requireNotNull(updatedExam.paperForScan(record.id)) {
-            "Yeni öğrenci kağıdı sınava bağlanamadı."
-        }
-        val storedKey = ExamPaperResolution.answerKey(
-            examId = updatedExam.id,
-            link = link,
-            record = record,
-            keys = keyRepository.list()
-        )
-        val metrics = storedKey?.let { key ->
-            ExamPaperMetrics.from(
-                OmrScorer.score(
-                    record = record,
-                    answerKey = key.answerKey,
-                    policy = ExamScoringPolicyResolver.resolve(updatedExam.wrongAnswerPolicy)
-                )
-            )
-        }
-
-        return ExamCameraSummary(
-            id = record.id,
-            studentName = link.studentName.ifBlank { "İsimsiz Öğrenci" },
-            studentNumber = link.studentNumber,
-            className = link.className,
-            correct = metrics?.correct,
-            wrong = metrics?.wrong,
-            blank = metrics?.blank ?: result.bubbleResult.blankCount,
-            net = metrics?.net,
-            hasAnswerKey = metrics != null
-        )
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -203,61 +131,39 @@ fun ExamScannerScreen(
             selfTest = selfTest,
             template = template,
             title = exam.name,
-            subtitle = "${resolved.name} · ${template.bubbleRows.size} soru",
+            subtitle = "${progress.label} · ${resolved.name}",
             onBack = onBack,
             onOpenGallery = onOpenGalleryBatch,
             showRawReadCard = false,
             onCameraSettingsChanged = { cameraSettings = it },
-            onAcceptedRead = { result ->
-                val detectedNumber = recognitionBindings.studentNumber(result.markGridResult).orEmpty()
-                val latestExam = examRepository.load(examId)
-                val existing = latestExam?.papersForStudentNumber(detectedNumber).orEmpty()
-
-                if (existing.isNotEmpty()) {
-                    mainExecutor.execute {
-                        pendingDuplicate = PendingDuplicateScan(
-                            result = result,
-                            existing = existing,
-                            detectedStudentNumber = detectedNumber
-                        )
-                    }
-                } else {
-                    val outcome = runCatching { persistRead(result) }
-                    mainExecutor.execute {
-                        outcome.onSuccess { resultSummary = it }
-                            .onFailure { errorMessage = it.message ?: "Kağıt kaydedilemedi." }
-                    }
-                }
-            }
+            onAcceptedRead = ::onSheetRead
         )
 
-        if (cameraSettings.showStudentSummary) {
-            resultSummary?.let { summary ->
-                ExamCameraSummaryPopup(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(top = 126.dp, start = 18.dp, end = 18.dp),
-                    summary = summary
-                )
-            }
+        notice?.let { shown ->
+            ScanNoticePopup(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 126.dp, start = 18.dp, end = 18.dp),
+                notice = shown
+            )
         }
     }
 
-    pendingDuplicate?.let { pending ->
-        val firstExisting = pending.existing.first()
+    pendingSheets.firstOrNull()?.let { pending ->
+        val old = pending.existing.first()
         AlertDialog(
-            onDismissRequest = {
-                if (!updatingDuplicate) pendingDuplicate = null
+            // A stray tap must not throw a sheet away; one of the two buttons has to be chosen.
+            onDismissRequest = {},
+            title = {
+                Text(
+                    if (pendingSheets.size == 1) "Öğrenci zaten kayıtlı"
+                    else "Öğrenci zaten kayıtlı (${pendingSheets.size} kağıt bekliyor)"
+                )
             },
-            title = { Text("Öğrenci zaten kayıtlı") },
             text = {
-                val identity = firstExisting.studentName.ifBlank {
-                    "Öğrenci no ${pending.detectedStudentNumber}"
-                }
-                val classText = firstExisting.className.takeIf { it.isNotBlank() }
-                    ?.let { " · $it" }
-                    .orEmpty()
+                val identity = old.studentName.ifBlank { "Öğrenci no ${old.studentNumber}" }
+                val classText = old.className.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
                 val duplicateText = if (pending.existing.size > 1) {
                     " Bu öğrenci için ${pending.existing.size} eski kayıt bulundu; güncelleme bunları tek kayda indirecek."
                 } else {
@@ -270,31 +176,26 @@ fun ExamScannerScreen(
             },
             dismissButton = {
                 TextButton(
-                    enabled = !updatingDuplicate,
-                    onClick = { pendingDuplicate = null }
-                ) { Text("Vazgeç") }
+                    enabled = !replacing,
+                    onClick = { pendingSheets = pendingSheets - pending }
+                ) { Text("Eskisi kalsın") }
             },
             confirmButton = {
                 TextButton(
-                    enabled = !updatingDuplicate,
+                    enabled = !replacing,
                     onClick = {
-                        updatingDuplicate = true
+                        replacing = true
                         worker.execute {
-                            val outcome = runCatching {
-                                persistRead(
-                                    result = pending.result,
-                                    replaceScanRecordIds = pending.existing.map { it.scanRecordId }
-                                )
-                            }
+                            val outcome = runCatching { intake.replace(pending.sheet) }
                             mainExecutor.execute {
-                                updatingDuplicate = false
-                                pendingDuplicate = null
-                                outcome.onSuccess { resultSummary = it }
+                                replacing = false
+                                pendingSheets = pendingSheets - pending
+                                outcome.onSuccess(::showSaved)
                                     .onFailure { errorMessage = it.message ?: "Kağıt güncellenemedi." }
                             }
                         }
                     }
-                ) { Text(if (updatingDuplicate) "Güncelleniyor…" else "Güncelle") }
+                ) { Text(if (replacing) "Güncelleniyor…" else "Güncelle") }
             }
         )
     }
@@ -311,75 +212,82 @@ fun ExamScannerScreen(
     }
 }
 
+private data class ScanNotice(
+    val title: String,
+    val identity: String,
+    val result: String,
+    val reasons: List<String>
+) {
+    companion object {
+        fun of(saved: ScanIntakeResult.Saved): ScanNotice {
+            val row = saved.row
+            return ScanNotice(
+                title = row.studentName.ifBlank { "İsimsiz Öğrenci" },
+                identity = identityOf(row.className, row.studentNumber),
+                result = if (row.net == null) {
+                    "Cevap anahtarı bulunamadı"
+                } else {
+                    "D ${row.correct}   Y ${row.wrong}   B ${row.blank}   N ${formatNet(row.net)}"
+                },
+                reasons = saved.reviewReasons
+            )
+        }
+
+        fun alreadyRead(accepted: ScanIntakeResult.AlreadyRead): ScanNotice {
+            val old = accepted.existing.first()
+            return ScanNotice(
+                title = old.studentName.ifBlank { "Öğrenci no ${old.studentNumber}" },
+                identity = identityOf(old.className, old.studentNumber),
+                result = "Bu kağıt zaten eklenmişti",
+                reasons = emptyList()
+            )
+        }
+
+        private fun identityOf(className: String, number: String): String = listOfNotNull(
+            className.takeIf(String::isNotBlank)?.let { "Sınıf $it" },
+            number.takeIf(String::isNotBlank)?.let { "No $it" }
+        ).joinToString(" · ")
+    }
+}
+
 @Composable
-private fun ExamCameraSummaryPopup(
+private fun ScanNoticePopup(
     modifier: Modifier,
-    summary: ExamCameraSummary
+    notice: ScanNotice
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = OptikShape.xl,
-        color = Color.Black.copy(alpha = 0.72f),
+        color = Color.Black.copy(alpha = 0.78f),
         contentColor = Color.White,
         shadowElevation = 8.dp
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
-        ) {
-            Text("✓ ${summary.studentName}", fontWeight = FontWeight.Bold, fontSize = OptikTextSize.titleLarge)
-            val identityParts = buildList {
-                if (summary.className.isNotBlank()) add("Sınıf ${summary.className}")
-                if (summary.studentNumber.isNotBlank()) add("No ${summary.studentNumber}")
-            }
-            if (identityParts.isNotEmpty()) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Text(
+                if (notice.reasons.isEmpty()) "✓ ${notice.title}" else "! ${notice.title}",
+                fontWeight = FontWeight.Bold,
+                fontSize = OptikTextSize.titleLarge
+            )
+            if (notice.identity.isNotBlank()) {
                 Text(
-                    identityParts.joinToString(" · "),
+                    notice.identity,
                     color = Color.White.copy(alpha = 0.84f),
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
-            if (summary.hasAnswerKey) {
+            Text(notice.result, fontWeight = FontWeight.SemiBold, fontSize = OptikTextSize.title)
+            notice.reasons.forEach { reason ->
                 Text(
-                    "D ${summary.correct}   Y ${summary.wrong}   B ${summary.blank}   N ${formatNet(summary.net)}",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = OptikTextSize.title
-                )
-            } else {
-                Text(
-                    "D —   Y —   B ${summary.blank}   N —",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = OptikTextSize.title
-                )
-                Text(
-                    "Cevap anahtarı bulunamadı",
-                    color = Color.White.copy(alpha = 0.72f),
-                    style = MaterialTheme.typography.bodySmall
+                    "Kontrol: $reason",
+                    color = OptikOverlay.trackingAccent,
+                    style = MaterialTheme.typography.bodyMedium
                 )
             }
         }
     }
 }
 
-private data class PendingDuplicateScan(
-    val result: LiveOmrReadResult,
-    val existing: List<ExamPaperLink>,
-    val detectedStudentNumber: String
-)
-
-private data class ExamCameraSummary(
-    val id: String,
-    val studentName: String,
-    val studentNumber: String,
-    val className: String,
-    val correct: Int?,
-    val wrong: Int?,
-    val blank: Int,
-    val net: Double?,
-    val hasAnswerKey: Boolean
-)
-
-private fun formatNet(value: Double?): String =
-    value?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
+private fun formatNet(value: Double): String = String.format(TurkishText.LOCALE, "%.2f", value)
 
 @Composable
 private fun ScannerError(message: String, onBack: () -> Unit) {

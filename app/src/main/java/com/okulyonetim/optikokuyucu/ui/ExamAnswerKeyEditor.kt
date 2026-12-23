@@ -231,9 +231,7 @@ fun ExamAnswerKeyEditor(
                     allowFullFrameFallback = true
                 )
                 try {
-                    require(result.rectificationReady) {
-                        "Form dört köşe marker ile güvenilir biçimde hizalanamadı. Dört markerın da görüntüde olduğundan emin olun."
-                    }
+                    result.requireReadable()
                     val capture = AnswerKeyCapture.fromRead(template.id, template.version, result.bubbleResult)
                     require(capture.successful) {
                         "Boş veya şüpheli sorular var: ${capture.invalidQuestionIds.take(8).joinToString(", ")}"

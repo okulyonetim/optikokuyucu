@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -23,6 +22,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,8 +51,10 @@ import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSelection
 import com.okulyonetim.optikokuyucu.omr.template.BubbleSpec
 import com.okulyonetim.optikokuyucu.omr.template.OmrTemplate
 import com.okulyonetim.optikokuyucu.omr.template.TemplatePoint
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 import com.okulyonetim.optikokuyucu.ui.theme.OptikOverlay
+import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val OverlayKeyGreen = OptikOverlay.key
 private val OverlayCorrectGreen = OptikOverlay.correct
@@ -78,8 +81,10 @@ fun StudentPaperImagePanel(
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
-    val storedImage = remember(scanRecordId) {
-        FileScanImageRepository(appContext).load(scanRecordId)
+    val loadedImage by produceState<Result<StoredScanImage?>?>(null, scanRecordId) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { FileScanImageRepository(appContext).load(scanRecordId) }
+        }
     }
     val template = remember(templateSelection) {
         ActiveOmrTemplateResolver.resolve(
@@ -88,6 +93,12 @@ fun StudentPaperImagePanel(
         )?.template
     }
 
+    val imageResult = loadedImage
+    if (imageResult == null) {
+        ProductLoadingState("Kağıt görüntüsü açılıyor…")
+        return
+    }
+    val storedImage = imageResult.getOrNull()
     if (storedImage == null) {
         MissingScanImageState(record.sourceWidth, record.sourceHeight)
         return

@@ -280,15 +280,4 @@ object StudentResultPdfExporter {
 
     private fun number(value: Double): String = String.format(Locale.forLanguageTag("tr-TR"), "%.1f", value)
     private fun scoreNumber(value: Double): String = String.format(Locale.forLanguageTag("tr-TR"), "%.1f", value)
-
-    private fun shortLessonName(name: String): String = when {
-        name.startsWith("Türkçe", ignoreCase = true) -> "Tür"
-        name.startsWith("İnkılap", ignoreCase = true) -> "İnk"
-        name.startsWith("Din", ignoreCase = true) -> "Din"
-        name.startsWith("Yabancı", ignoreCase = true) -> "Yab"
-        name.startsWith("Matematik", ignoreCase = true) -> "Mat"
-        name.startsWith("Fen", ignoreCase = true) -> "Fen"
-        name.startsWith("Sosyal", ignoreCase = true) -> "Sos"
-        else -> name.take(5)
-    }
 }

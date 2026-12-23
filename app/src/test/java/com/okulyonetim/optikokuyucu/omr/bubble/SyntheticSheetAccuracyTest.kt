@@ -96,4 +96,35 @@ class SyntheticSheetAccuracyTest {
         assertEquals(0, tally.blankReadAsMarked)
         assertTrue("single marks lost: ${tally.singleLost}/${tally.singles}", tally.singleLost <= tally.singles * 0.05)
     }
+
+    @Test
+    fun `pencil marks survive a room with half the light`() {
+        val template = SyntheticSheetRenderer.denseTemplate(9.0, 4, 25, 4)
+        val reader = CanonicalBubbleReader(template)
+        var singles = 0
+        var lost = 0
+        var falseMarks = 0
+        for (seed in 1L..4L) {
+            val sheet = SyntheticSheetRenderer.render(template, seed, Look.PENCIL)
+            val dimmed = GrayImage(
+                sheet.image.width,
+                sheet.image.height,
+                ByteArray(sheet.image.pixels.size) { ((sheet.image.pixels[it].toInt() and 0xFF) / 2).toByte() }
+            )
+            reader.readCanonical(dimmed).questions.forEach { question ->
+                when (sheet.kinds.getValue(question.questionId)) {
+                    Kind.SINGLE -> {
+                        singles += 1
+                        if (question.state == QuestionState.BLANK) lost += 1
+                    }
+                    Kind.BLANK -> if (question.state == QuestionState.MARKED) falseMarks += 1
+                    Kind.DOUBLE -> Unit
+                }
+            }
+        }
+
+        // With the fixed divisor about a third of these marks were read as blank.
+        assertTrue("kayıp $lost / $singles", lost * 100 <= singles)
+        assertEquals(0, falseMarks)
+    }
 }

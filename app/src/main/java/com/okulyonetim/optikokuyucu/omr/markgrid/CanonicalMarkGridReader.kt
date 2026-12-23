@@ -26,9 +26,18 @@ data class MarkDecision(
 
 /** Pure score decision layer so thresholds are unit-testable without camera/OpenCV input. */
 object MarkGridDecisionEngine {
+    /**
+     * Number, class and booklet columns use a lower faint-mark floor than questions: a leading digit
+     * read as blank turns student 412 into student 12, so any visible trace must stop the automatic
+     * match instead of silently shortening the number.
+     */
+    const val GRID_FAINT_FLOOR = 0.5
+    const val QUESTION_FAINT_FLOOR = 0.65
+
     fun classify(
         scores: Map<String, Double>,
-        sensitivity: OmrSensitivity = OmrSensitivity.NORMAL
+        sensitivity: OmrSensitivity = OmrSensitivity.NORMAL,
+        faintFloorRatio: Double = GRID_FAINT_FLOOR
     ): MarkDecision {
         val thresholds = OmrSensitivityPolicy.thresholds(sensitivity)
         val sorted = scores.entries.sortedByDescending { it.value }
@@ -44,6 +53,14 @@ object MarkGridDecisionEngine {
         val strongMarkCount = sorted.count { it.value >= thresholds.strongMarkScore }
 
         return when {
+            thresholds.isFaintMark(bestScore, gap, faintFloorRatio) ->
+                MarkDecision(
+                    state = MarkColumnState.SUSPICIOUS,
+                    selectedValue = best.key,
+                    confidence = (bestScore * 0.55).coerceIn(0.0, 1.0),
+                    scores = scores
+                )
+
             bestScore < thresholds.minMarkScore ->
                 MarkDecision(
                     state = MarkColumnState.BLANK,
@@ -52,6 +69,9 @@ object MarkGridDecisionEngine {
                     scores = scores
                 )
 
+            // Two independently strong fills are a double mark even if glare/shadow makes one
+            // visibly lighter than the other. Requiring nearly equal darkness caused real double
+            // marks to collapse into a single answer when illumination was spatially uneven.
             strongMarkCount >= 2 ->
                 MarkDecision(
                     state = MarkColumnState.DOUBLE_MARK,
@@ -60,6 +80,8 @@ object MarkGridDecisionEngine {
                     scores = scores
                 )
 
+            // A weaker second candidate is accepted as double only when it is close to the winner.
+            // This preserves rejection of erase residue, print dirt and other weak secondary traces.
             secondScore >= thresholds.doubleMarkScore && gap < thresholds.doubleGap ->
                 MarkDecision(
                     state = MarkColumnState.DOUBLE_MARK,

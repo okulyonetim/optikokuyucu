@@ -37,8 +37,8 @@ import kotlin.math.max
  *
  * Acceptance requires both a stable page lock and temporal agreement between consecutive OMR
  * frames. One physical sheet is then latched until it visibly leaves the camera. When a stable
- * student number exists, a session fingerprint also prevents the same completed sheet from being
- * accepted again after it is removed and reinserted.
+ * student number exists, a session fingerprint also marks the same completed sheet when it is
+ * removed and shown again.
  *
  * The analyzer accepts any compiled [OmrTemplate]. The default keeps the existing diagnostic
  * scanner behavior while the form designer can pass its currently edited template to "Test Et".
@@ -70,6 +70,7 @@ class CameraFrameAnalyzer(
     private var detectorHealthy = openCvReady
     private var liveReadCount = 0
     private var duplicateReadCount = 0
+    private var emittedReadCount = 0
     private var latestRegistrationUnreliable = false
     private var failureCount = 0
 
@@ -155,12 +156,17 @@ class CameraFrameAnalyzer(
                                 sessionDeduplicator.registerIfNew(it)
                             } ?: true
 
-                            if (isNewResult) {
-                                liveReadCount += 1
-                                onLiveRead(liveResult.copy(sequence = liveReadCount))
-                            } else {
-                                duplicateReadCount += 1
-                            }
+                            // A repeated sheet is reported as well. Whoever stores the papers knows
+                            // whether the first read was kept; dropping the repeat here made a sheet
+                            // unreadable after its paper was deleted or could not be saved.
+                            if (isNewResult) liveReadCount += 1 else duplicateReadCount += 1
+                            emittedReadCount += 1
+                            onLiveRead(
+                                liveResult.copy(
+                                    sequence = emittedReadCount,
+                                    repeatedInSession = !isNewResult
+                                )
+                            )
                         }
                     }
                 }
@@ -372,7 +378,9 @@ data class LiveOmrReadResult(
     val sourceHeight: Int,
     val canonicalWidth: Int = 0,
     val canonicalHeight: Int = 0,
-    val canonicalLuma: ByteArray? = null
+    val canonicalLuma: ByteArray? = null,
+    /** The same student and answers were already read while this camera session was open. */
+    val repeatedInSession: Boolean = false
 )
 
 data class CameraFrameStats(

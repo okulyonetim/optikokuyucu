@@ -34,7 +34,6 @@ import androidx.core.content.ContextCompat
 import com.okulyonetim.optikokuyucu.exam.ExamGalleryBatchProgress
 import com.okulyonetim.optikokuyucu.exam.ExamPaperRegistrar
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
-import com.okulyonetim.optikokuyucu.exam.containsStudentNumber
 import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
 import com.okulyonetim.optikokuyucu.omr.gallery.GalleryOmrReader
 import com.okulyonetim.optikokuyucu.omr.results.FileScanImageRepository
@@ -121,20 +120,10 @@ fun ExamGalleryBatchScreen(
                 val outcome = runCatching {
                     val result = GalleryOmrReader.read(context, uri, templateAtStart)
                     try {
-                        require(result.rectificationReady) {
-                            "Dört köşe marker birlikte bulunamadı veya form hizalanamadı."
-                        }
-                        require(result.bubbleResult.questions.isNotEmpty()) {
-                            "Soru sonucu bulunamadı."
-                        }
+                        result.requireReadable()
 
                         val record = galleryRecorder.record(templateAtStart, result)
                         try {
-                            val studentNumber = record.grid("studentNumber")?.value.orEmpty()
-                            val latestExam = requireNotNull(examRepository.load(examId)) { "Sınav bulunamadı." }
-                            require(!latestExam.containsStudentNumber(studentNumber)) {
-                                "Öğrenci no $studentNumber bu sınavda zaten kayıtlı."
-                            }
                             registrar.register(examId = examId, record = record)
                         } catch (error: Throwable) {
                             scanRepository.delete(record.id)

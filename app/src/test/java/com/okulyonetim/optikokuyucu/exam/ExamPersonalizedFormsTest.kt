@@ -162,4 +162,24 @@ class ExamPersonalizedFormsTest {
 
         assertEquals("Örnek Öğrenci", page.textOverrides[name.id])
     }
+
+    @Test
+    fun `a number that does not fit the form is reported instead of being cut`() {
+        val empty = DesignerDocument(id = "short-number", version = 1, name = "Kısa Numara")
+        val grid = DesignerAreaCatalog.createNumberArea(empty)
+        val document = empty.copy(components = listOf(grid))
+        val exam = ExamFactory.create(
+            name = "Deneme",
+            schoolName = "Okul",
+            templateSelection = ActiveTemplateSelection(ActiveTemplateSource.DESIGNER_DOCUMENT, document.id, 1),
+            examDateEpochDay = 21000L,
+            participants = listOf(ExamParticipant("1".repeat(grid.digits + 1), "Uzun Numara", "8-A")),
+            personalizedFormsEnabled = true,
+            createdAtEpochMs = 1L
+        )
+
+        val error = runCatching { ExamPersonalizedForms.pages(exam, document) }.exceptionOrNull()
+
+        assertTrue(error?.message.orEmpty().contains("Uzun Numara"))
+    }
 }

@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,9 +28,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import com.okulyonetim.optikokuyucu.R
@@ -48,13 +49,11 @@ import com.okulyonetim.optikokuyucu.exam.ConfiguredExamReportExporter
 import com.okulyonetim.optikokuyucu.exam.Exam
 import com.okulyonetim.optikokuyucu.exam.ExamPaperLink
 import com.okulyonetim.optikokuyucu.exam.ExamReport
-import com.okulyonetim.optikokuyucu.exam.ExamReportBuilder
 import com.okulyonetim.optikokuyucu.exam.ExamReportRow
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
 import com.okulyonetim.optikokuyucu.exam.ReportColumn
 import com.okulyonetim.optikokuyucu.exam.ReportPageOrientation
-import com.okulyonetim.optikokuyucu.omr.results.FileScanRecordRepository
-import com.okulyonetim.optikokuyucu.omr.scoring.FileAnswerKeyRepository
+import com.okulyonetim.optikokuyucu.exam.StudentProgress
 import com.okulyonetim.optikokuyucu.student.EschoolPdfImportPreview
 import com.okulyonetim.optikokuyucu.student.EschoolPdfImporter
 import com.okulyonetim.optikokuyucu.student.FileStudentClassRepository
@@ -64,11 +63,15 @@ import com.okulyonetim.optikokuyucu.student.StudentGender
 import com.okulyonetim.optikokuyucu.student.StudentNumber
 import com.okulyonetim.optikokuyucu.student.StudentRosterEntry
 import com.okulyonetim.optikokuyucu.student.StudentSchoolIdentity
+import com.okulyonetim.optikokuyucu.text.TurkishText
+import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class StudentRosterOverview(
     val key: String,
@@ -144,7 +147,7 @@ private fun buildStudentRosterOverviews(
                 number.isNotBlank() && grade != null ->
                     "identity:${StudentSchoolIdentity.identityKey(number, grade)}"
                 number.isNotBlank() -> "number:$number"
-                link.studentName.isNotBlank() -> "name:${link.studentName.trim().lowercase()}|${link.className.trim().lowercase()}"
+                link.studentName.isNotBlank() -> "name:${TurkishText.searchKey(link.studentName)}|${TurkishText.searchKey(link.className)}"
                 else -> "scan:${link.scanRecordId}"
             }
         }
@@ -168,8 +171,10 @@ private fun buildStudentRosterOverviews(
         }
 
     return overviews.sortedWith(
-        compareBy<StudentRosterOverview> { it.className.ifBlank { "~" } }
-            .thenBy { it.name.ifBlank { "~" } }
+        compareBy<StudentRosterOverview> { it.className.isBlank() }
+            .thenBy(TurkishText.CLASS_ORDER) { it.className }
+            .thenBy { it.name.isBlank() }
+            .thenBy(TurkishText.ORDER) { it.name }
             .thenBy { it.number }
     )
 }
@@ -185,16 +190,16 @@ fun StudentRosterScreen(
     val rosterRepository = remember(context) { FileStudentRosterRepository(appContext) }
     val classRepository = remember(context) { FileStudentClassRepository(appContext) }
     val examRepository = remember(context) { FileExamRepository(appContext) }
-    val scanRepository = remember(context) { FileScanRecordRepository(appContext) }
-    val keyRepository = remember(context) { FileAnswerKeyRepository(appContext) }
     val reportTypeface = remember(context) { ResourcesCompat.getFont(context, R.font.noto_sans) }
     val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
     val worker = remember { Executors.newSingleThreadExecutor() }
     val active = remember { AtomicBoolean(true) }
 
-    var roster by remember { mutableStateOf(rosterRepository.list()) }
-    var storedClasses by remember { mutableStateOf(classRepository.list()) }
-    var exams by remember { mutableStateOf(examRepository.list()) }
+    val scope = rememberCoroutineScope()
+    var roster by remember { mutableStateOf<List<StudentRosterEntry>>(emptyList()) }
+    var storedClasses by remember { mutableStateOf<List<StudentClassEntry>>(emptyList()) }
+    var exams by remember { mutableStateOf<List<Exam>>(emptyList()) }
+    var loaded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var selectedClass by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -232,10 +237,18 @@ fun StudentRosterScreen(
     }
 
     fun refreshRoster() {
-        roster = rosterRepository.list()
-        storedClasses = classRepository.list()
-        exams = examRepository.list()
+        scope.launch {
+            val (students, classes, storedExams) = withContext(Dispatchers.IO) {
+                Triple(rosterRepository.list(), classRepository.list(), examRepository.list())
+            }
+            roster = students
+            storedClasses = classes
+            exams = storedExams
+            loaded = true
+        }
     }
+
+    LaunchedEffect(Unit) { refreshRoster() }
 
     val studentPdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(ConfiguredExamReportExporter.PDF_MIME_TYPE)
@@ -292,19 +305,14 @@ fun StudentRosterScreen(
     val classEntries = remember(roster, storedClasses) {
         (storedClasses + roster.map { StudentClassEntry(it.gradeLevel, it.branch).normalized() })
             .distinctBy { it.className }
-            .sortedWith(compareBy<StudentClassEntry> { it.gradeLevel }.thenBy { it.branch })
+            .sortedWith(compareBy<StudentClassEntry> { it.gradeLevel }.thenBy(TurkishText.ORDER) { it.branch })
     }
     val classes = remember(classEntries) { classEntries.map { it.className } }
-    val normalizedQuery = query.trim().lowercase()
     val filtered = overviews.filter { student ->
         val matchesClass = selectedClass == null || student.className == selectedClass
-        val matchesQuery = normalizedQuery.isBlank() ||
-            student.name.lowercase().contains(normalizedQuery) ||
-            student.number.lowercase().contains(normalizedQuery) ||
-            student.className.lowercase().contains(normalizedQuery) ||
-            student.schoolName.lowercase().contains(normalizedQuery) ||
-            student.guardianName.lowercase().contains(normalizedQuery) ||
-            student.guardianPhone.contains(normalizedQuery)
+        val matchesQuery = listOf(
+            student.name, student.number, student.className, student.schoolName, student.guardianName, student.guardianPhone
+        ).any { TurkishText.matches(it, query) }
         matchesClass && matchesQuery
     }
 
@@ -591,22 +599,25 @@ fun StudentRosterScreen(
 
     editing?.roster?.let { original ->
         val rosterCountByNumber = remember(roster) { roster.groupingBy { it.studentNumber }.eachCount() }
-        val studentResults = remember(original, roster, exams) {
-            val records = scanRepository.list()
-            val answerKeys = keyRepository.list()
-            exams.mapNotNull { exam ->
-                val matchingScanIds = exam.papers
-                    .filter { link -> matchesRosterStudent(original, link, rosterCountByNumber) }
-                    .map { it.scanRecordId }
-                    .toSet()
-                if (matchingScanIds.isEmpty()) return@mapNotNull null
-                val report = ExamReportBuilder.build(exam, records, answerKeys)
-                val row = report.rows
-                    .filter { it.scanRecordId in matchingScanIds }
-                    .maxByOrNull { it.capturedAtEpochMs ?: Long.MIN_VALUE }
-                    ?: return@mapNotNull null
-                StudentExamResult(exam, report, row)
-            }.sortedByDescending { it.exam.examDateEpochDay }
+        val loadedResults by produceState<List<StudentExamResult>?>(null, original, roster, exams) {
+            value = withContext(Dispatchers.IO) {
+                exams.mapNotNull { exam ->
+                    val matchingScanIds = exam.papers
+                        .filter { link -> matchesRosterStudent(original, link, rosterCountByNumber) }
+                        .mapTo(hashSetOf()) { it.scanRecordId }
+                    if (matchingScanIds.isEmpty()) return@mapNotNull null
+                    val report = ExamWorkspace.load(appContext, exam.id)?.report ?: return@mapNotNull null
+                    val row = report.rows
+                        .filter { it.scanRecordId in matchingScanIds }
+                        .maxByOrNull { it.capturedAtEpochMs ?: Long.MIN_VALUE }
+                        ?: return@mapNotNull null
+                    StudentExamResult(exam, report, row)
+                }.sortedByDescending { it.exam.examDateEpochDay }
+            }
+        }
+        val studentResults = loadedResults.orEmpty()
+        val progressPoints = remember(studentResults) {
+            StudentProgress.build(studentResults.map { it.exam to (it.report to it.row) })
         }
 
         AlertDialog(
@@ -654,7 +665,13 @@ fun StudentRosterScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
-                    if (studentResults.isEmpty()) {
+                    if (loadedResults == null) {
+                        Text(
+                            "Sınav sonuçları yükleniyor…",
+                            fontSize = OptikTextSize.micro,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else if (studentResults.isEmpty()) {
                         Text(
                             "Bu öğrenciye ait henüz sınav sonucu bulunmuyor.",
                             fontSize = OptikTextSize.micro,
@@ -666,6 +683,7 @@ fun StudentRosterScreen(
                             fontSize = OptikTextSize.micro,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        StudentProgressChart(progressPoints)
                         studentResults.forEach { result ->
                             ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(
@@ -898,7 +916,9 @@ fun StudentRosterScreen(
                     }
                 }
             }
-            if (filtered.isEmpty()) {
+            if (!loaded) {
+                item { Text("Öğrenciler yükleniyor…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            } else if (filtered.isEmpty()) {
                 item {
                     ProductEmptyState(
                         title = if (overviews.isEmpty()) "Henüz öğrenci yok" else "Öğrenci bulunamadı",

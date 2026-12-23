@@ -55,6 +55,30 @@ class ExamPaperPresentationTest {
     }
 
     @Test
+    fun correctingANumberNeverDropsAnotherStudentsPaperSilently() {
+        val exam = Exam(
+            id = "exam",
+            name = "LGS",
+            schoolName = "Okul",
+            templateSelection = selection,
+            examDateEpochDay = 1L,
+            createdAtEpochMs = 1L,
+            papers = listOf(
+                ExamPaperLink("scan-1", "ALİ", "5-A", "12", linkedAtEpochMs = 10L),
+                ExamPaperLink("scan-2", linkedAtEpochMs = 20L)
+            )
+        )
+        fun update(replaced: List<String>) =
+            ExamPaperMetadataEditor.update(exam, "scan-2", "ALİ", "5-A", "12", "", replaceScanRecordIds = replaced)
+
+        val conflicts = ExamPaperMetadataEditor.conflictingPapers(exam, "scan-2", "ALİ", "5-A", "12")
+
+        assertEquals(listOf("scan-1"), conflicts.map { it.scanRecordId })
+        assertTrue(runCatching { update(emptyList()) }.isFailure)
+        assertEquals(listOf("scan-2"), update(listOf("scan-1")).papers.map { it.scanRecordId })
+    }
+
+    @Test
     fun paperRemovalUnlinksOnlyRequestedScan() {
         val exam = Exam(
             id = "exam",

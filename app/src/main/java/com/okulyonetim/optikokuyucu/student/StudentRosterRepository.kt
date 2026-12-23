@@ -5,6 +5,7 @@ import com.okulyonetim.optikokuyucu.school.SchoolStudentVisibilityStore
 import com.okulyonetim.optikokuyucu.storage.AtomicFiles
 import java.io.File
 import java.security.MessageDigest
+import com.okulyonetim.optikokuyucu.text.TurkishText
 
 interface StudentRosterRepository {
     fun save(entry: StudentRosterEntry)
@@ -87,28 +88,36 @@ class FileStudentRosterRepository(context: Context) : StudentRosterRepository {
     override fun findByNumberAndGrade(studentNumber: String, gradeLevel: Int): StudentRosterEntry? {
         val identity = StudentSchoolIdentity.identityKey(studentNumber, gradeLevel)
         if (identity.isBlank()) return null
-        return list().firstOrNull { it.identityKey == identity }
+        return listByNumber(studentNumber).firstOrNull { it.identityKey == identity }
     }
 
     override fun listByNumber(studentNumber: String): List<StudentRosterEntry> {
         val normalized = StudentNumber.normalize(studentNumber)
         if (normalized.isBlank()) return emptyList()
-        return list().filter { it.studentNumber == normalized }
+        // The file name is derived from school + number, so at most a handful of files can hold this
+        // number. Every scanned sheet does this lookup; it must not read the whole school each time.
+        return (StudentSchoolIdentity.identityKeysForNumber(normalized).map(::fileForIdentity) + legacyFileFor(normalized))
+            .filter(File::isFile)
+            .mapNotNull(::readEntry)
+            .filter { it.studentNumber == normalized }
+            .newestPerIdentity()
     }
 
     override fun list(): List<StudentRosterEntry> = directory
         .listFiles { file -> file.isFile && file.name.endsWith(FILE_SUFFIX) }
         .orEmpty()
         .mapNotNull(::readEntry)
-        .groupBy { it.identityKey }
-        .mapNotNull { (_, records) -> records.maxByOrNull { it.updatedAtEpochMs } }
+        .newestPerIdentity()
         .sortedWith(
             compareBy<StudentRosterEntry> { it.gradeLevel }
-                .thenBy { it.branch }
-                .thenBy { it.fullName }
+                .thenBy(TurkishText.ORDER) { it.branch }
+                .thenBy(TurkishText.ORDER) { it.fullName }
                 .thenBy { it.studentNumber.toIntOrNull() ?: Int.MAX_VALUE }
                 .thenBy { it.studentNumber }
         )
+
+    private fun List<StudentRosterEntry>.newestPerIdentity(): List<StudentRosterEntry> =
+        groupBy { it.identityKey }.mapNotNull { (_, records) -> records.maxByOrNull { it.updatedAtEpochMs } }
 
     override fun upsertImported(entries: List<StudentRosterEntry>): StudentImportSummary {
         if (entries.isEmpty()) return StudentImportSummary(0, 0, 0, 0)
@@ -119,7 +128,7 @@ class FileStudentRosterRepository(context: Context) : StudentRosterRepository {
         // Aynı numara İlkokul ve Ortaokulda bulunabilir. Yalnız aynı kurum içinde aynı numaranın
         // iki farklı öğrenciye ait görünmesi gerçek bir çakışmadır.
         normalized.groupBy { it.identityKey }.forEach { (_, duplicates) ->
-            val identities = duplicates.map { it.fullName.lowercase() to it.className.lowercase() }.distinct()
+            val identities = duplicates.map { TurkishText.searchKey(it.fullName) to TurkishText.searchKey(it.className) }.distinct()
             require(identities.size == 1) {
                 val sample = duplicates.first()
                 val school = sample.schoolName.ifBlank { "${sample.gradeLevel}. sınıf" }
@@ -130,8 +139,11 @@ class FileStudentRosterRepository(context: Context) : StudentRosterRepository {
         var inserted = 0
         var updated = 0
         var unchanged = 0
+        // Read the roster once. Looking each student up through list() read every file again for
+        // every student: 160.000 reads for a school of 400.
+        val existingByIdentity = list().associateBy { it.identityKey }
         normalized.distinctBy { it.identityKey }.forEach { incoming ->
-            val existing = findByNumberAndGrade(incoming.studentNumber, incoming.gradeLevel)
+            val existing = existingByIdentity[incoming.identityKey]
             val merged = if (existing == null) {
                 incoming
             } else {

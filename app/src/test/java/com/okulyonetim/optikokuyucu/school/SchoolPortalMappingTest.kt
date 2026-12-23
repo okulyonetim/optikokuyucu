@@ -2,10 +2,8 @@ package com.okulyonetim.optikokuyucu.school
 
 import com.okulyonetim.optikokuyucu.exam.Exam
 import com.okulyonetim.optikokuyucu.exam.ExamPaperLink
-import com.okulyonetim.optikokuyucu.omr.results.RecordedAnswer
-import com.okulyonetim.optikokuyucu.omr.results.RecordedAnswerState
-import com.okulyonetim.optikokuyucu.omr.results.ScanRecord
-import com.okulyonetim.optikokuyucu.omr.results.ScanSource
+import com.okulyonetim.optikokuyucu.exam.ExamScoringConfiguration
+import com.okulyonetim.optikokuyucu.exam.WrongAnswerPolicy
 import com.okulyonetim.optikokuyucu.omr.scoring.QuestionEvaluation
 import com.okulyonetim.optikokuyucu.omr.scoring.QuestionEvaluationState
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSelection
@@ -218,7 +216,7 @@ class SchoolPortalMappingTest {
     }
 
     @Test
-    fun cloudFingerprintChangesWhenRawOmrAnswerChanges() {
+    fun cloudFingerprintChangesWhenAnyInputOfTheScoreChanges() {
         val selection = ActiveTemplateSelection(
             source = ActiveTemplateSource.STANDARD,
             templateId = "template-1",
@@ -242,15 +240,23 @@ class SchoolPortalMappingTest {
                 )
             )
         )
-        val first = scanWithChoice("A")
-        val corrected = scanWithChoice("B")
+        fun fingerprint(exam: Exam, manual: Map<String, Map<String, String>> = emptyMap()) =
+            SchoolCloudFingerprint.ofExam(exam, emptyList(), manual)
 
-        val firstFingerprint = SchoolCloudFingerprint.digest(listOf(exam), emptyList(), listOf(first))
-        val repeatedFingerprint = SchoolCloudFingerprint.digest(listOf(exam), emptyList(), listOf(first))
-        val correctedFingerprint = SchoolCloudFingerprint.digest(listOf(exam), emptyList(), listOf(corrected))
+        val original = fingerprint(exam)
 
-        assertEquals(firstFingerprint, repeatedFingerprint)
-        assertNotEquals(firstFingerprint, correctedFingerprint)
+        assertEquals(original, fingerprint(exam))
+        assertNotEquals(original, fingerprint(exam, mapOf("scan-1" to mapOf("1" to "B"))))
+        assertNotEquals(original, fingerprint(exam.copy(papers = emptyList())))
+        assertNotEquals(
+            original,
+            fingerprint(exam.copy(wrongAnswerPolicy = WrongAnswerPolicy.THREE_WRONG_ONE_CORRECT))
+        )
+        assertNotEquals(
+            original,
+            fingerprint(exam.copy(scoringConfiguration = ExamScoringConfiguration(maximumScore = 500.0)))
+        )
+        assertNotEquals(original, fingerprint(exam.copy(bookletCount = 2)))
     }
 
     private fun evaluation(
@@ -275,28 +281,5 @@ class SchoolPortalMappingTest {
         roleId = "r1",
         linkedTeacherId = "t1",
         permissions = emptyMap()
-    )
-
-    private fun scanWithChoice(choice: String): ScanRecord = ScanRecord(
-        id = "scan-1",
-        templateId = "template-1",
-        templateVersion = 1,
-        capturedAtEpochMs = 10L,
-        source = ScanSource.LIVE_CAMERA,
-        sourceWidth = 100,
-        sourceHeight = 200,
-        pageConfidence = 0.95,
-        decisionConfidence = 0.90,
-        elapsedMs = 12.0,
-        answers = listOf(
-            RecordedAnswer(
-                questionId = "q1",
-                state = RecordedAnswerState.MARKED,
-                selectedChoice = choice,
-                confidence = 0.9,
-                choiceScores = emptyMap()
-            )
-        ),
-        markGrids = emptyList()
     )
 }

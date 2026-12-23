@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +24,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,35 +35,34 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.okulyonetim.optikokuyucu.exam.Exam
 import com.okulyonetim.optikokuyucu.exam.ExamReport
-import com.okulyonetim.optikokuyucu.exam.ExamReportBuilder
 import com.okulyonetim.optikokuyucu.exam.ExamReportCsvExporter
 import com.okulyonetim.optikokuyucu.exam.ExamReportRow
 import com.okulyonetim.optikokuyucu.exam.ExamReportRowStatus
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
-import com.okulyonetim.optikokuyucu.omr.results.FileScanRecordRepository
-import com.okulyonetim.optikokuyucu.omr.scoring.FileAnswerKeyRepository
+import com.okulyonetim.optikokuyucu.text.TurkishText
+import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ScanSessionScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val examRepository = remember(context) { FileExamRepository(context.applicationContext) }
-    val scanRepository = remember(context) { FileScanRecordRepository(context.applicationContext) }
-    val answerKeyRepository = remember(context) { FileAnswerKeyRepository(context.applicationContext) }
-
-    var exams by remember { mutableStateOf(examRepository.list()) }
-    var records by remember { mutableStateOf(scanRepository.list()) }
-    var answerKeys by remember { mutableStateOf(answerKeyRepository.list()) }
-    var selectedExamId by remember {
-        mutableStateOf(exams.firstOrNull { it.papers.isNotEmpty() }?.id ?: exams.firstOrNull()?.id)
+    val appContext = context.applicationContext
+    var generation by remember { mutableIntStateOf(0) }
+    val loadedExams by produceState<List<Exam>?>(null, generation) {
+        value = withContext(Dispatchers.IO) { FileExamRepository(appContext).list() }
     }
+    val exams = loadedExams.orEmpty()
+    var chosenExamId by remember { mutableStateOf<String?>(null) }
+    val selectedExamId = chosenExamId?.takeIf { id -> exams.any { it.id == id } }
+        ?: exams.firstOrNull { it.papers.isNotEmpty() }?.id
+        ?: exams.firstOrNull()?.id
     var query by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var pendingCsv by remember { mutableStateOf<String?>(null) }
@@ -87,19 +87,14 @@ fun ScanSessionScreen(onBack: () -> Unit) {
     }
 
     fun refresh() {
-        exams = examRepository.list()
-        records = scanRepository.list()
-        answerKeys = answerKeyRepository.list()
-        if (selectedExamId?.let { id -> exams.none { it.id == id } } != false) {
-            selectedExamId = exams.firstOrNull { it.papers.isNotEmpty() }?.id ?: exams.firstOrNull()?.id
-        }
+        generation += 1
         status = "Sonuçlar yenilendi."
     }
 
     val selectedExam = exams.firstOrNull { it.id == selectedExamId }
-    val report = selectedExam?.let { exam ->
-        remember(exam, records, answerKeys) {
-            ExamReportBuilder.build(exam, records, answerKeys)
+    val report by produceState<ExamReport?>(null, selectedExamId, generation) {
+        value = selectedExamId?.let { id ->
+            withContext(Dispatchers.IO) { ExamWorkspace.load(appContext, id)?.report }
         }
     }
 
@@ -109,6 +104,11 @@ fun ScanSessionScreen(onBack: () -> Unit) {
             actionText = "↻",
             onActionClick = ::refresh
         )
+
+        if (loadedExams == null) {
+            ProductLoadingState("Sonuçlar yükleniyor…")
+            return@Column
+        }
 
         if (exams.isEmpty()) {
             ResultsEmptyState(onBack = onBack)
@@ -131,7 +131,7 @@ fun ScanSessionScreen(onBack: () -> Unit) {
                             count = exam.papers.size,
                             selected = selectedExamId == exam.id,
                             onClick = {
-                                selectedExamId = exam.id
+                                chosenExamId = exam.id
                                 query = ""
                                 status = ""
                             }
@@ -140,10 +140,11 @@ fun ScanSessionScreen(onBack: () -> Unit) {
                 }
             }
 
-            if (selectedExam != null && report != null) {
-                item { ExamResultHeader(selectedExam, report) }
+            val shownReport = report
+            if (selectedExam != null && shownReport != null) {
+                item { ExamResultHeader(selectedExam, shownReport) }
 
-                if (report.rows.isEmpty()) {
+                if (shownReport.rows.isEmpty()) {
                     item {
                         ResultInfoCard(
                             title = "Henüz okunmuş kağıt yok",
@@ -151,9 +152,9 @@ fun ScanSessionScreen(onBack: () -> Unit) {
                         )
                     }
                 } else {
-                    item { ResultMetricGrid(report) }
-                    item { AnswerDistributionCard(report) }
-                    item { ScoreDistributionCard(report) }
+                    item { ResultMetricGrid(shownReport) }
+                    item { AnswerDistributionCard(shownReport) }
+                    item { ScoreDistributionCard(shownReport) }
 
                     item {
                         Row(
@@ -162,7 +163,7 @@ fun ScanSessionScreen(onBack: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Öğrenci Sonuçları", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("${report.rows.size} kağıt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${shownReport.rows.size} kağıt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 
@@ -178,13 +179,10 @@ fun ScanSessionScreen(onBack: () -> Unit) {
                         )
                     }
 
-                    val normalized = query.trim().lowercase(Locale("tr", "TR"))
-                    val rows = report.rows
+                    val rows = shownReport.rows
                         .filter { row ->
-                            normalized.isBlank() ||
-                                row.studentName.lowercase(Locale("tr", "TR")).contains(normalized) ||
-                                row.studentNumber.lowercase(Locale("tr", "TR")).contains(normalized) ||
-                                row.className.lowercase(Locale("tr", "TR")).contains(normalized)
+                            listOf(row.studentName, row.studentNumber, row.className)
+                                .any { TurkishText.matches(it, query) }
                         }
                         .sortedWith(compareByDescending<ExamReportRow> { it.points ?: Double.NEGATIVE_INFINITY }.thenBy { it.ordinal })
 
@@ -202,9 +200,9 @@ fun ScanSessionScreen(onBack: () -> Unit) {
                         OutlinedButton(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
-                                pendingCsv = ExamReportCsvExporter.export(report)
+                                pendingCsv = ExamReportCsvExporter.export(shownReport)
                                 val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-                                csvLauncher.launch("${safeFileName(report.examName)}-$timestamp.csv")
+                                csvLauncher.launch("${safeFileName(shownReport.examName)}-$timestamp.csv")
                             },
                             shape = OptikShape.lg
                         ) {
@@ -281,12 +279,12 @@ private fun ExamResultHeader(exam: Exam, report: ExamReport) {
 @Composable
 private fun ResultMetricGrid(report: ExamReport) {
     val scored = report.rows.filter { it.points != null && it.maximumPoints != null && it.maximumPoints > 0.0 }
-    val averagePoints = report.rows.mapNotNull { it.points }.averageOrZero()
+    val averageNet = report.rows.mapNotNull { it.net }.averageOrZero()
     val success = scored.map { row -> (row.points!! / row.maximumPoints!! * 100.0).coerceIn(0.0, 100.0) }.averageOrZero()
     val participation = report.rows.count { it.capturedAtEpochMs != null }
 
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        ResultMetricCard(Modifier.weight(1f), "Ort. Net", formatOneDecimal(averagePoints))
+        ResultMetricCard(Modifier.weight(1f), "Ort. Net", formatOneDecimal(averageNet))
         ResultMetricCard(Modifier.weight(1f), "Başarı", "%${formatOneDecimal(success)}")
         ResultMetricCard(Modifier.weight(1f), "Katılım", participation.toString())
         ResultMetricCard(Modifier.weight(1f), "Kontrol", report.reviewRequiredCount.toString())

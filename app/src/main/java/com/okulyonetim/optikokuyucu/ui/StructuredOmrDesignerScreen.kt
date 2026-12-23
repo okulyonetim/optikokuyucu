@@ -127,6 +127,8 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
     var baselineName by remember(initialDocument.id, initialDocument.version) {
         mutableStateOf(if (openRequest == null) "" else initialDocument.name)
     }
+    // A brand-new form has nothing on disk yet, even while it still equals its starting state.
+    var storedOnce by remember(initialDocument.id, initialDocument.version) { mutableStateOf(openRequest != null) }
     var draftChecked by remember { mutableStateOf(false) }
     var restorableDraft by remember { mutableStateOf<DesignerDraft?>(null) }
 
@@ -271,8 +273,9 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
             formName = stored.name
             baselineDocument = stored
             baselineName = stored.name
+            storedOnce = true
             runCatching { draftStore.clear() }
-            status = "Kaydedildi · v${stored.version}"
+            status = formSavedMessage(stored, previousVersion = candidate.version)
             feedback.success(status)
         }.onFailure { error ->
             status = "Kaydetme hatası: ${error.message ?: error.javaClass.simpleName}"
@@ -399,15 +402,15 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
         when (selected.kind) {
             StructuredSelectionKind.COMPONENT -> when (val component = document.components.firstOrNull { it.id == selected.id }) {
                 is NumericGridComponent -> {
-                    numberDraft = component.copy(bubbleRadius = DesignerEditorLayout.STANDARD_BUBBLE_RADIUS)
+                    numberDraft = component
                     numberPatternText = DesignerAreaCatalog.numberPatternText(component.values)
                 }
                 is QuestionGroupComponent -> {
-                    answerDraft = component.copy(bubbleRadius = DesignerEditorLayout.STANDARD_BUBBLE_RADIUS)
+                    answerDraft = component
                     answerPatternText = DesignerAreaCatalog.answerPatternText(component.choices)
                 }
                 is SingleChoiceComponent -> {
-                    bookletDraft = component.copy(bubbleRadius = DesignerEditorLayout.STANDARD_BUBBLE_RADIUS)
+                    bookletDraft = component
                     bookletPatternText = DesignerAreaCatalog.bookletPatternText(component.choices)
                 }
                 null -> editingExistingId = null
@@ -543,7 +546,7 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
             }
             DesignerPdfExportCard(
                 document = document.copy(name = formName.trim().ifBlank { document.name }),
-                openCvReady = openCvReady
+                saved = storedOnce && document == baselineDocument && formName.trim() == baselineName.trim()
             )
             Spacer(Modifier.size(4.dp))
         }
@@ -870,3 +873,11 @@ private fun areaKindSymbol(kind: DesignerAreaKind): String = when (kind) {
     DesignerAreaKind.DESCRIPTION -> "T"
     DesignerAreaKind.IMAGE -> "▧"
 }
+
+/** Says plainly why the version number moved; otherwise a "v2" looks like a mistake. */
+internal fun formSavedMessage(stored: DesignerDocument, previousVersion: Int): String =
+    if (stored.version == previousVersion) {
+        "Kaydedildi · v${stored.version}"
+    } else {
+        "Yeni sürüm olarak kaydedildi · v${stored.version}. Önceki sürümle basılan kağıtlar ve açılan sınavlar v$previousVersion ile okunmaya devam eder."
+    }

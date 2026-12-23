@@ -80,7 +80,7 @@ internal fun NumberAreaEditorScreen(
     onCancel: () -> Unit,
     onComplete: (NumericGridComponent) -> Unit
 ) {
-    val normalized = draft.copy(bubbleRadius = DesignerEditorLayout.STANDARD_BUBBLE_RADIUS)
+    val normalized = draft
     fun update(candidate: NumericGridComponent) {
         onDraftChange(DesignerComponentPlacement.fitInsideSafeArea(document, candidate) as NumericGridComponent)
     }
@@ -169,10 +169,7 @@ internal fun AnswerAreaEditorScreen(
     } else {
         draft.label
     }
-    val normalized = draft.copy(
-        bubbleRadius = DesignerEditorLayout.STANDARD_BUBBLE_RADIUS,
-        label = initialLabel
-    )
+    val normalized = draft.copy(label = initialLabel)
     fun update(candidate: QuestionGroupComponent) {
         onDraftChange(DesignerComponentPlacement.fitInsideSafeArea(document, candidate) as QuestionGroupComponent)
     }

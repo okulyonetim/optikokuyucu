@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -28,25 +25,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.okulyonetim.optikokuyucu.exam.Exam
 import com.okulyonetim.optikokuyucu.exam.ExamStatus
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
 import com.okulyonetim.optikokuyucu.school.SchoolContentAccess
 import com.okulyonetim.optikokuyucu.school.SchoolExamCatalogStore
 import com.okulyonetim.optikokuyucu.school.SchoolExamListItem
 import com.okulyonetim.optikokuyucu.school.SchoolPortalManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ProductHomeScreen(
@@ -64,14 +61,15 @@ fun ProductHomeScreen(
     val manager = remember(context) { SchoolPortalManager.get(appContext) }
     val profile = LocalSchoolAccount.current?.profile
     val themeController = LocalProductThemeController.current
-    var localExams by remember(profile?.uid) { mutableStateOf(repository.list()) }
+    var localExams by remember(profile?.uid) { mutableStateOf<List<Exam>>(emptyList()) }
     var cloudCatalog by remember(profile?.uid) { mutableStateOf(catalogStore.list()) }
 
     LaunchedEffect(profile?.uid) {
+        // Local exams first: they must not wait for the network.
+        localExams = withContext(Dispatchers.IO) { repository.list() }
         if (profile != null) {
             runCatching { withContext(Dispatchers.IO) { manager.refreshExamCatalog() } }
         }
-        localExams = repository.list()
         cloudCatalog = catalogStore.list()
     }
 

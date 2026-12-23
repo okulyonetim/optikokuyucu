@@ -5,8 +5,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -93,7 +91,7 @@ fun OmrCameraScreen(
     openCvReady: Boolean,
     selfTest: OmrSelfTestResult,
     template: OmrTemplate,
-    onAcceptedRead: (LiveOmrReadResult) -> Unit = {},
+    onAcceptedRead: (LiveOmrReadResult) -> ScanFeedback = { ScanFeedback.SUCCESS },
     title: String = "Optik Tarama",
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
@@ -183,7 +181,7 @@ private fun CameraPreviewContent(
     openCvReady: Boolean,
     selfTest: OmrSelfTestResult,
     template: OmrTemplate,
-    onAcceptedRead: (LiveOmrReadResult) -> Unit,
+    onAcceptedRead: (LiveOmrReadResult) -> ScanFeedback,
     title: String,
     subtitle: String?,
     onBack: (() -> Unit)?,
@@ -199,7 +197,7 @@ private fun CameraPreviewContent(
     }
     val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
-    val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 78) }
+    val feedbackPlayer = remember(context) { ScanFeedbackPlayer(context.applicationContext) }
     val previewView = remember(context) {
         PreviewView(context).apply {
             implementationMode = PreviewView.ImplementationMode.PERFORMANCE
@@ -251,11 +249,15 @@ private fun CameraPreviewContent(
                 }
             },
             onLiveRead = { result ->
-                currentOnAcceptedRead(result)
+                val feedback = currentOnAcceptedRead(result)
                 mainExecutor.execute {
                     liveRead = result
-                    cameraMessage = "Form başarıyla okundu"
-                    toneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
+                    cameraMessage = when (feedback) {
+                        ScanFeedback.SUCCESS -> "Form başarıyla okundu"
+                        ScanFeedback.NEEDS_REVIEW -> "Form okundu · kontrol gerekiyor"
+                        ScanFeedback.NOT_SAVED -> "Bu kağıt eklenmedi"
+                    }
+                    feedbackPlayer.play(feedback)
                 }
             },
             template = template,
@@ -266,7 +268,7 @@ private fun CameraPreviewContent(
     DisposableEffect(Unit) {
         onDispose {
             analysisExecutor.shutdown()
-            toneGenerator.release()
+            feedbackPlayer.release()
         }
     }
 

@@ -32,11 +32,11 @@ fun OmrCameraScreen(
         selfTest = selfTest,
         template = template,
         onAcceptedRead = { result ->
-            runCatching {
-                recorder.record(
-                    template = template,
-                    result = result
-                )
+            if (result.repeatedInSession) {
+                ScanFeedback.NOT_SAVED
+            } else {
+                runCatching { recorder.record(template = template, result = result) }
+                    .fold(onSuccess = { ScanFeedback.SUCCESS }, onFailure = { ScanFeedback.NOT_SAVED })
             }
         }
     )
