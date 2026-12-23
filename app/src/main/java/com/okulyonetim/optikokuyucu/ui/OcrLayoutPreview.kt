@@ -14,10 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,13 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.okulyonetim.optikokuyucu.ocr.OcrPageLayout
 import com.okulyonetim.optikokuyucu.ocr.OcrRecognitionPostProcessor
 import com.okulyonetim.optikokuyucu.ocr.OcrRecognitionResult
 import java.util.concurrent.Executors
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 
 /**
  * Shows the corrected page itself and paints OCR geometry on top of the original positions.
@@ -52,7 +47,7 @@ internal fun OcrLayoutPreview(
     var extractedText by remember(recognition) { mutableStateOf("") }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
+        ProductSecondaryButton(
             modifier = Modifier.fillMaxWidth(),
             enabled = recognition.tokens.isNotEmpty(),
             onClick = {
@@ -62,11 +57,11 @@ internal fun OcrLayoutPreview(
                 showExtractedText = !showExtractedText
             }
         ) {
-            Text(if (showExtractedText) "Metni Gizle" else "Metni Çıkar")
+            Text(if (showExtractedText) "Metni gizle" else "Metni göster")
         }
 
         if (showExtractedText) {
-            OutlinedTextField(
+            ProductTextField(
                 modifier = Modifier.fillMaxWidth(),
                 value = extractedText,
                 onValueChange = { extractedText = it },
@@ -75,26 +70,26 @@ internal fun OcrLayoutPreview(
                 label = { Text("Düzenlenebilir metin") }
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+                ProductSecondaryButton(
                     modifier = Modifier.weight(1f),
                     enabled = extractedText.isNotBlank(),
                     onClick = { clipboard.setText(AnnotatedString(extractedText)) }
                 ) {
                     Text("Kopyala")
                 }
-                OutlinedButton(
+                ProductSecondaryButton(
                     modifier = Modifier.weight(1f),
                     onClick = { extractedText = OcrRecognitionPostProcessor.extractPlainText(recognition) }
                 ) {
-                    Text("Yeniden Oluştur")
+                    Text("Baştan al")
                 }
             }
         }
 
         if (pages.isEmpty()) {
             Text(
-                "Belge görüntüsü kullanılamıyor; OCR konumları yine de cevap anahtarı analizinde korunuyor.",
-                fontSize = OptikTextSize.micro,
+                "Belgenin görüntüsü açılamadı; okunan metin yine de kullanılabilir.",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             return@Column
@@ -102,7 +97,7 @@ internal fun OcrLayoutPreview(
 
         pages.forEachIndexed { index, page ->
             if (pages.size > 1) {
-                Text("Sayfa ${index + 1}", fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Sayfa ${index + 1}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             AndroidView(
                 modifier = Modifier.fillMaxWidth(),

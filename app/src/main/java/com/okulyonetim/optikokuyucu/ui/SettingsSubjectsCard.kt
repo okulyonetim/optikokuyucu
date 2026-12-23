@@ -9,14 +9,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,20 +26,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.okulyonetim.optikokuyucu.school.SchoolPortalManager
 import com.okulyonetim.optikokuyucu.school.SchoolSyncAccessPolicy
 import com.okulyonetim.optikokuyucu.settings.AppSettingsRepository
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 
 /** Settings-page entry for subject names. Visual surfaces come from ProductUi. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,20 +115,18 @@ internal fun SettingsSubjectsCard(repository: AppSettingsRepository) {
         }
     }
 
-    ProductSettingsLink(
-        symbol = "≡",
+    ProductListRow(
         title = "Dersler",
-        description = if (teacherAccount) {
-            "${subjects.size} ders · cihazdaki ders listesini düzenle"
-        } else {
-            "${subjects.size} ders · Okul Yönetim ile eşitle veya düzenle"
-        },
-        onClick = { editorOpen = true }
+        supporting = if (teacherAccount) "Bu telefondaki ${subjects.size} ders" else "${subjects.size} ders, Okul Yönetim'den alınabilir",
+        onClick = { editorOpen = true },
+        leading = { ProductIconBadge(Icons.AutoMirrored.Rounded.MenuBook) },
+        trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     )
 
     if (editorOpen) {
         ModalBottomSheet(
             containerColor = MaterialTheme.colorScheme.background,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             onDismissRequest = {
                 editorOpen = false
                 cancelRename()
@@ -142,27 +139,21 @@ internal fun SettingsSubjectsCard(repository: AppSettingsRepository) {
                     .padding(horizontal = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                ProductHeroCard {
-                    Text("Dersleri Düzenle", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (teacherAccount) {
-                            "Tek ders sınavlarında cihazdaki liste kullanılır. Ders eşitlemesi yönetici yetkisindedir."
-                        } else {
-                            "Tek ders sınavlarında bu liste kullanılır. Okul Yönetim'den aktarınca liste güvenli biçimde güncellenir."
-                        },
-                        fontSize = OptikTextSize.micro,
-                        color = Color.White.copy(alpha = 0.80f)
-                    )
-                }
+                Text("Dersler", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Tek dersli sınavlarda bu listeden seçilir.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 if (!teacherAccount) {
-                    FilledTonalButton(
+                    ProductSecondaryButton(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !syncing && schoolAccount != null,
                         onClick = ::syncFromSchoolManagement
                     ) {
                         Text(
-                            if (syncing) "Okul Yönetim'den aktarılıyor…" else "Okul Yönetim'den Dersleri Getir",
+                            if (syncing) "Okul Yönetim'den aktarılıyor…" else "Okul Yönetim'den getir",
                             fontSize = OptikTextSize.micro
                         )
                     }
@@ -170,13 +161,13 @@ internal fun SettingsSubjectsCard(repository: AppSettingsRepository) {
 
                 subjects.forEach { subject ->
                     val editing = editingSubject == subject
-                    ProductCompactCard(modifier = Modifier.fillMaxWidth(), accentColor = productAccentColor(subject)) {
+                    ProductPanel(modifier = Modifier.fillMaxWidth()) {
                         if (editing) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
-                                OutlinedTextField(
+                                ProductTextField(
                                     modifier = Modifier.fillMaxWidth(),
                                     value = editingValue,
                                     onValueChange = { editingValue = it.take(60) },
@@ -187,11 +178,11 @@ internal fun SettingsSubjectsCard(repository: AppSettingsRepository) {
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
-                                    OutlinedButton(
+                                    ProductSecondaryButton(
                                         modifier = Modifier.weight(1f),
                                         onClick = ::cancelRename
                                     ) { Text("Vazgeç", fontSize = OptikTextSize.micro) }
-                                    FilledTonalButton(
+                                    ProductSecondaryButton(
                                         modifier = Modifier.weight(1f),
                                         enabled = editingValue.isNotBlank(),
                                         onClick = { saveRename(subject) }
@@ -233,14 +224,14 @@ internal fun SettingsSubjectsCard(repository: AppSettingsRepository) {
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(
+                    ProductTextField(
                         modifier = Modifier.weight(1f),
                         value = newSubject,
                         onValueChange = { newSubject = it.take(60) },
                         label = { Text("Yeni ders") },
                         singleLine = true
                     )
-                    FilledTonalButton(
+                    ProductSecondaryButton(
                         enabled = newSubject.isNotBlank(),
                         onClick = {
                             val value = newSubject.trim().replace(Regex("\\s+"), " ")

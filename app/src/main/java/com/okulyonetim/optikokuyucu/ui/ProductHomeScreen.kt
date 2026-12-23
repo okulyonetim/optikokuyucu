@@ -1,21 +1,26 @@
 package com.okulyonetim.optikokuyucu.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,9 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.exam.Exam
@@ -39,9 +44,11 @@ import com.okulyonetim.optikokuyucu.school.SchoolExamCatalogStore
 import com.okulyonetim.optikokuyucu.school.SchoolExamListItem
 import com.okulyonetim.optikokuyucu.school.SchoolPortalManager
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -52,7 +59,8 @@ fun ProductHomeScreen(
     onOpenMiniAnswerKey: () -> Unit,
     onOpenOcr: () -> Unit,
     onOpenExams: () -> Unit,
-    onOpenExam: (String) -> Unit
+    onOpenExam: (String) -> Unit,
+    onScanExam: (String) -> Unit
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -60,8 +68,7 @@ fun ProductHomeScreen(
     val catalogStore = remember(context) { SchoolExamCatalogStore(appContext) }
     val manager = remember(context) { SchoolPortalManager.get(appContext) }
     val profile = LocalSchoolAccount.current?.profile
-    val themeController = LocalProductThemeController.current
-    var localExams by remember(profile?.uid) { mutableStateOf<List<Exam>>(emptyList()) }
+    var localExams by remember(profile?.uid) { mutableStateOf<List<Exam>?>(null) }
     var cloudCatalog by remember(profile?.uid) { mutableStateOf(catalogStore.list()) }
 
     LaunchedEffect(profile?.uid) {
@@ -73,311 +80,267 @@ fun ProductHomeScreen(
         cloudCatalog = catalogStore.list()
     }
 
+    val loadedExams = localExams
     val examItems = if (profile == null) {
-        localExams.map { exam -> SchoolExamListItem(SchoolContentAccess.run { exam.toSummary() }, exam) }
+        loadedExams.orEmpty().map { exam -> SchoolExamListItem(SchoolContentAccess.run { exam.toSummary() }, exam) }
     } else {
-        SchoolContentAccess.mergeExamItems(localExams, cloudCatalog, profile)
+        SchoolContentAccess.mergeExamItems(loadedExams.orEmpty(), cloudCatalog, profile)
     }
-    val completed = examItems.count { it.localExam?.status == ExamStatus.READ }
-    val waiting = examItems.count { it.localExam == null || it.localExam.status == ExamStatus.WAITING }
-    val paperCount = examItems.sumOf { it.localExam?.papers?.size ?: 0 }
-    val studentCount = examItems
-        .flatMap { it.localExam?.papers.orEmpty() }
-        .mapNotNull { link -> link.studentNumber.trim().takeIf(String::isNotBlank) }
-        .distinct()
-        .size
+    val currentExam = homeExam(examItems.mapNotNull { it.localExam })
+    val recent = examItems.filter { it.localExam == null || it.localExam.id != currentExam?.id }.take(RECENT_COUNT)
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = OptikSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.xl)
     ) {
-        item { Spacer(Modifier.height(8.dp)) }
-
         item {
-            ProductHeroCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            color = Color.White.copy(alpha = 0.17f),
-                            contentColor = Color.White,
-                            shape = OptikShape.md
-                        ) {
-                            Text(
-                                "O",
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                                fontSize = OptikTextSize.title,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("Optik Okuyucu", color = Color.White, fontSize = OptikTextSize.heading, fontWeight = FontWeight.Bold)
-                            Text(
-                                profile?.displayName?.takeIf(String::isNotBlank) ?: "Sınav yönetim merkezi",
-                                fontSize = OptikTextSize.micro,
-                                color = Color.White.copy(alpha = 0.76f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        HomeHeroBadge(if (profile?.admin == true) "YÖNETİCİ" else "OMR")
-                        if (themeController != null) HomeThemeToggle(themeController)
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    HomeHeroMetric(Modifier.weight(1f), "Sınav", examItems.size.toString())
-                    HomeHeroMetric(Modifier.weight(1f), "Kağıt", paperCount.toString())
-                    HomeHeroMetric(Modifier.weight(1f), "Öğrenci", studentCount.toString())
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    HomeHeroBadge("$completed tamamlandı", Modifier.weight(1f))
-                    HomeHeroBadge("$waiting bekliyor", Modifier.weight(1f))
-                }
-            }
-        }
-
-        item { Text("Hızlı İşlemler", fontSize = OptikTextSize.title, fontWeight = FontWeight.Bold) }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HomeQuickActionCard(
-                        modifier = Modifier.weight(1f), symbol = "+", title = "Yeni Sınav",
-                        description = "Sınav oluştur", onClick = onNewExam
-                    )
-                    HomeQuickActionCard(
-                        modifier = Modifier.weight(1f), symbol = "OCR", title = "Belge / OCR",
-                        description = "Belge ve görsel oku", onClick = onOpenOcr
-                    )
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HomeQuickActionCard(
-                        modifier = Modifier.weight(1f), symbol = "▤", title = "Rapor Oluştur",
-                        description = "Sınav ve öğrenci raporu", onClick = onOpenReportBuilder
-                    )
-                    HomeQuickActionCard(
-                        modifier = Modifier.weight(1f), symbol = "✓", title = "Mini Anahtar",
-                        description = "A4 çoklu çıktı", onClick = onOpenMiniAnswerKey
+            Column {
+                ProductTopBar(
+                    title = "Optik Okuyucu",
+                    subtitle = profile?.displayName?.takeIf(String::isNotBlank),
+                    actions = { ProductThemeToggle() }
+                )
+                if (loadedExams != null) {
+                    HomeSummary(
+                        modifier = Modifier.padding(horizontal = OptikSpacing.page).padding(top = OptikSpacing.xs),
+                        exam = currentExam,
+                        onOpen = onOpenExam,
+                        onScan = onScanExam,
+                        onNewExam = onNewExam
                     )
                 }
             }
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("Son Sınavlar", fontSize = OptikTextSize.title, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (examItems.isEmpty()) "Henüz kayıt yok" else "En son ${minOf(5, examItems.size)} sınav",
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                TextButton(onClick = onOpenExams) { Text("Tümünü Gör", fontSize = OptikTextSize.micro) }
-            }
+            HomeActions(
+                modifier = Modifier.padding(horizontal = OptikSpacing.page),
+                onNewExam = onNewExam,
+                onOpenReportBuilder = onOpenReportBuilder,
+                onOpenMiniAnswerKey = onOpenMiniAnswerKey,
+                onOpenOcr = onOpenOcr
+            )
         }
 
-        if (examItems.isEmpty()) {
+        if (recent.isNotEmpty()) {
             item {
-                ProductCompactCard(modifier = Modifier.fillMaxWidth(), accentColor = MaterialTheme.colorScheme.primary) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("İlk sınavınızı oluşturun", fontSize = OptikTextSize.small, fontWeight = FontWeight.SemiBold)
-                            Text("Sınav, form ve puanlama ayarlarını tek ekrandan belirleyin.", fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        OutlinedButton(onClick = onNewExam, shape = OptikShape.sm) {
-                            Text("Başla", fontSize = OptikTextSize.micro)
-                        }
+                Column(
+                    modifier = Modifier.padding(horizontal = OptikSpacing.page),
+                    verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)
+                ) {
+                    ProductSectionTitle(
+                        title = "Diğer sınavlar",
+                        trailing = { TextButton(onClick = onOpenExams) { Text("Tümünü gör") } }
+                    )
+                    recent.forEachIndexed { index, item ->
+                        ExamRow(
+                            item = item,
+                            shape = OptikShape.segment(index, recent.size),
+                            onClick = {
+                                val local = item.localExam
+                                if (local != null) onOpenExam(local.id) else onOpenExams()
+                            }
+                        )
                     }
                 }
             }
-        } else {
-            items(examItems.take(5), key = { it.summary.id }) { item ->
-                HomeExamRow(
-                    item = item,
-                    onClick = {
-                        val local = item.localExam
-                        if (local != null) onOpenExam(local.id) else onOpenExams()
-                    }
+        }
+    }
+}
+
+private const val RECENT_COUNT = 5
+
+/** Ana sayfada öne çıkan sınav: kağıdı eksik en yeni sınav; hepsi okunduysa en yeni sınav. */
+internal fun homeExam(exams: List<Exam>): Exam? {
+    val newestFirst = exams.sortedWith(compareByDescending<Exam> { it.examDateEpochDay }.thenByDescending { it.createdAtEpochMs })
+    return newestFirst.firstOrNull { it.status == ExamStatus.WAITING || it.papers.size < it.participants.size }
+        ?: newestFirst.firstOrNull()
+}
+
+@Composable
+private fun HomeSummary(
+    exam: Exam?,
+    onOpen: (String) -> Unit,
+    onScan: (String) -> Unit,
+    onNewExam: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (exam == null) {
+        ProductSummaryPanel(modifier = modifier) {
+            BubbleStrip(marks = List(20) { BubbleMark.EMPTY }, description = "", maxRows = 1)
+            Column(verticalArrangement = Arrangement.spacedBy(OptikSpacing.xs)) {
+                Text("İlk sınavını oluştur", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Formu ve puanlamayı seç, sonra kağıtları kamerayla oku.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            ProductHighlightButton("Yeni sınav", onNewExam, Modifier.fillMaxWidth(), Icons.Rounded.Add)
         }
-        item { Spacer(Modifier.height(10.dp)) }
+        return
     }
-}
-
-@Composable
-private fun HomeThemeToggle(controller: ProductThemeController) {
-    Surface(
-        modifier = Modifier.size(42.dp).clickable { controller.toggleLightDark() },
-        color = Color.White.copy(alpha = 0.16f),
-        contentColor = Color.White,
-        shape = OptikShape.md
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(if (controller.isDark) "☀" else "☾", fontSize = OptikTextSize.display, fontWeight = FontWeight.Medium)
+    ProductSummaryPanel(modifier = modifier, onClick = { onOpen(exam.id) }) {
+        Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm), verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+                Text(exam.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(formatLongDate(exam.examDateEpochDay), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
         }
-    }
-}
-
-@Composable
-private fun HomeHeroMetric(modifier: Modifier, label: String, value: String) {
-    Surface(
-        modifier = modifier,
-        color = Color.White.copy(alpha = 0.14f),
-        contentColor = Color.White,
-        shape = OptikShape.md
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp)
-        ) {
-            Text(value, fontSize = OptikTextSize.heading, fontWeight = FontWeight.Bold)
-            Text(label, fontSize = OptikTextSize.micro, color = Color.White.copy(alpha = 0.76f))
-        }
-    }
-}
-
-@Composable
-private fun HomeHeroBadge(text: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        color = Color.White.copy(alpha = 0.13f),
-        contentColor = Color.White,
-        shape = OptikShape.xl
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            fontSize = OptikTextSize.micro,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        ExamReadingProgress(exam)
+        ProductHighlightButton(
+            text = "Kağıt oku",
+            onClick = { onScan(exam.id) },
+            modifier = Modifier.fillMaxWidth(),
+            icon = Icons.Rounded.PhotoCamera
         )
     }
 }
 
+/** Okuma durumu: büyük sayı, kalan öğrenci ve öğrenci başına bir baloncuk. */
 @Composable
-private fun HomeQuickActionCard(
-    modifier: Modifier,
-    symbol: String,
-    title: String,
-    description: String,
-    onClick: () -> Unit
-) {
-    ProductCompactCard(
-        modifier = modifier,
-        onClick = onClick,
-        accentColor = productAccentColor(title)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(11.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            ProductInitialBadge(symbol)
-            Text(title, fontSize = OptikTextSize.micro, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(description, fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+internal fun ExamReadingProgress(exam: Exam) {
+    val read = exam.papers.size
+    val total = exam.participants.size
+    val remaining = (total - read).coerceAtLeast(0)
+    val summary = when {
+        total == 0 && read == 0 -> "Henüz kağıt okunmadı"
+        total == 0 -> "kağıt okundu"
+        remaining == 0 -> "kağıdın hepsi okundu"
+        else -> "/ $total kağıt okundu"
     }
-}
-
-@Composable
-private fun HomeExamRow(item: SchoolExamListItem, onClick: () -> Unit) {
-    val summary = item.summary
-    val exam = item.localExam
-    ProductCompactCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
-        accentColor = productAccentColor(summary.name)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                color = Color.Transparent,
-                contentColor = Color.White,
-                shape = OptikShape.sm
-            ) {
-                Column(
-                    modifier = Modifier
-                        .background(productAccentBrush(summary.name), OptikShape.sm)
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(formatHomeDay(summary.examDateEpochDay), fontSize = OptikTextSize.body, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text(formatHomeMonth(summary.examDateEpochDay), fontSize = OptikTextSize.micro, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.84f))
-                }
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(summary.name, fontSize = OptikTextSize.small, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    buildString {
-                        append(exam?.papers?.size ?: 0)
-                        append(" kağıt")
-                        if (summary.ownerName.isNotBlank()) append(" · ${summary.ownerName}")
-                        if (exam == null) append(" · Bulut")
-                    },
-                    fontSize = OptikTextSize.micro,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            ProductStatusBadge(
-                text = when {
-                    exam == null -> "BULUT"
-                    exam.status == ExamStatus.READ -> "OKUNDU"
-                    else -> "BEKLİYOR"
-                },
-                tone = when {
-                    exam == null -> ProductBadgeTone.NEUTRAL
-                    exam.status == ExamStatus.READ -> ProductBadgeTone.GREEN
-                    else -> ProductBadgeTone.ORANGE
-                }
+    Column(verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+            if (total > 0 || read > 0) Text(read.toString(), modifier = Modifier.alignByBaseline(), style = numeralStyle(OptikTextSize.hero))
+            Text(
+                summary,
+                modifier = Modifier.weight(1f).alignByBaseline(),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        val marks = readingMarks(read, total)
+        if (marks.isNotEmpty()) {
+            BubbleStrip(
+                marks = marks,
+                description = if (total > 0) "$total öğrenciden $read kağıt okundu" else "$read kağıt okundu"
             )
         }
     }
 }
 
-private fun formatHomeDay(epochDay: Long): String = runCatching {
-    LocalDate.ofEpochDay(epochDay).format(DateTimeFormatter.ofPattern("dd"))
-}.getOrDefault("--")
+@Composable
+private fun HomeActions(
+    onNewExam: () -> Unit,
+    onOpenReportBuilder: () -> Unit,
+    onOpenMiniAnswerKey: () -> Unit,
+    onOpenOcr: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val outer = 20.dp
+    val inner = 6.dp
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.segment)) {
+            HomeAction(Icons.Rounded.AddCircleOutline, "Yeni sınav", RoundedCornerShape(outer, inner, inner, inner), onNewExam, Modifier.weight(1f))
+            HomeAction(Icons.Rounded.BarChart, "Rapor oluştur", RoundedCornerShape(inner, outer, inner, inner), onOpenReportBuilder, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.segment)) {
+            HomeAction(Icons.Rounded.GridView, "Mini anahtar", RoundedCornerShape(inner, inner, inner, outer), onOpenMiniAnswerKey, Modifier.weight(1f))
+            HomeAction(Icons.Rounded.DocumentScanner, "Belge oku", RoundedCornerShape(inner, inner, outer, inner), onOpenOcr, Modifier.weight(1f))
+        }
+    }
+}
 
-private fun formatHomeMonth(epochDay: Long): String = runCatching {
-    LocalDate.ofEpochDay(epochDay).format(DateTimeFormatter.ofPattern("MMM", java.util.Locale.forLanguageTag("tr-TR"))).uppercase(java.util.Locale.forLanguageTag("tr-TR"))
-}.getOrDefault("---")
+@Composable
+private fun HomeAction(icon: ImageVector, title: String, shape: Shape, onClick: () -> Unit, modifier: Modifier) {
+    ProductPanel(modifier = modifier, onClick = onClick, shape = shape) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(OptikSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Sınav satırı: solda gün ve ay, sağda okunan kağıt sayısı. Ana sayfa ve Sınavlar aynı satırı kullanır. */
+@Composable
+internal fun ExamRow(
+    item: SchoolExamListItem,
+    shape: Shape,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    menu: (@Composable () -> Unit)? = null
+) {
+    val summary = item.summary
+    val exam = item.localExam
+    ProductPanel(modifier = modifier.fillMaxWidth(), onClick = onClick, shape = shape) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = OptikSpacing.lg, end = if (menu == null) OptikSpacing.lg else OptikSpacing.xs)
+                .padding(vertical = OptikSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.width(38.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(formatExam(summary.examDateEpochDay, "d"), style = numeralStyle(OptikTextSize.titleLarge))
+                Text(
+                    formatExam(summary.examDateEpochDay, "MMM"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OptikSpacing.xs)) {
+                Text(summary.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                    ExamCountBadge(exam)
+                    val detail = examRowDetail(item)
+                    if (detail.isNotBlank()) {
+                        Text(
+                            detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            menu?.invoke()
+        }
+    }
+}
+
+/** Kağıt sayısı ve durumu tek rozette: hepsi okunduysa yeşil, eksik varsa kehribar. */
+@Composable
+private fun ExamCountBadge(exam: Exam?) {
+    if (exam == null) {
+        ProductStatusBadge("Başka cihazda", ProductBadgeTone.NEUTRAL)
+        return
+    }
+    val read = exam.papers.size
+    val total = exam.participants.size
+    when {
+        read == 0 -> ProductStatusBadge("Kağıt bekliyor", ProductBadgeTone.NEUTRAL)
+        total == 0 -> ProductStatusBadge("$read kağıt", ProductBadgeTone.GREEN)
+        else -> ProductStatusBadge("$read / $total kağıt", if (read < total) ProductBadgeTone.ORANGE else ProductBadgeTone.GREEN)
+    }
+}
+
+private fun examRowDetail(item: SchoolExamListItem): String = listOfNotNull(
+    item.summary.ownerName.takeIf(String::isNotBlank),
+    "herkese açık".takeIf { item.summary.isPublic }
+).joinToString(", ")
+
+private val Turkish: Locale = Locale.forLanguageTag("tr-TR")
+
+private fun formatExam(epochDay: Long, pattern: String): String = runCatching {
+    LocalDate.ofEpochDay(epochDay).format(DateTimeFormatter.ofPattern(pattern, Turkish))
+}.getOrDefault("–")
+
+/** "12 Aralık 2026 Cumartesi" */
+internal fun formatLongDate(epochDay: Long): String = formatExam(epochDay, "d MMMM yyyy EEEE")

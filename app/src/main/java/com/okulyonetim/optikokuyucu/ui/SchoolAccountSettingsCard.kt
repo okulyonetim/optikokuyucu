@@ -2,10 +2,10 @@ package com.okulyonetim.optikokuyucu.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,12 +16,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import com.okulyonetim.optikokuyucu.school.SchoolSyncAccessPolicy
-import kotlinx.coroutines.launch
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import kotlinx.coroutines.launch
 
 @Composable
 fun SchoolAccountSettingsCard() {
@@ -31,9 +30,7 @@ fun SchoolAccountSettingsCard() {
     var actionStatus by remember { mutableStateOf("") }
 
     ProductSettingsSection(
-        title = "Okul Yönetim Hesabı",
-        description = "Kurum bağlantısı ve eşitleme işlemleri",
-        accentColor = MaterialTheme.colorScheme.primary
+        title = "Okul Yönetim hesabı"
     ) {
         if (account == null) {
             Text(
@@ -46,51 +43,34 @@ fun SchoolAccountSettingsCard() {
 
         val teacherAccount = SchoolSyncAccessPolicy.isTeacher(account.profile)
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
+        Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                account.profile.displayName.ifBlank { account.profile.username },
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
-            ) {
-                Text(
-                    account.profile.displayName.ifBlank { account.profile.username },
-                    fontSize = OptikTextSize.body,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (teacherAccount) {
-                    Text(
-                        "Öğretmen hesabı · yalnız sınav sonuçları Okul Yönetim'e gönderilebilir",
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Text(
-                        "Öğrenciler: ${account.directoryStatus.ifBlank { "Henüz eşitlenmedi" }}",
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-                Text(
-                    "${if (teacherAccount) "Sonuçlar" else "Sınavlar"}: ${account.cloudStatus.ifBlank { "Henüz eşitlenmedi" }}",
-                    fontSize = OptikTextSize.micro,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
+                style = MaterialTheme.typography.titleSmall
+            )
+            ProductStatusBadge("Bağlı", ProductBadgeTone.GREEN)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(OptikSpacing.xs)) {
+            if (teacherAccount) {
+                AccountStatusLine("Öğretmen hesabı", "yalnız sınav sonuçları gönderilir")
+            } else {
+                AccountStatusLine("Öğrenciler", account.directoryStatus.ifBlank { "henüz eşitlenmedi" })
             }
-            ProductStatusBadge("BAĞLI", ProductBadgeTone.GREEN)
+            AccountStatusLine(
+                if (teacherAccount) "Sonuçlar" else "Sınavlar",
+                account.cloudStatus.ifBlank { "henüz eşitlenmedi" }
+            )
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
         ) {
             if (!teacherAccount) {
-                OutlinedButton(
+                ProductSecondaryButton(
                     modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = OptikSpacing.sm),
                     enabled = workingAction == null,
                     onClick = {
                         workingAction = "directory"
@@ -104,14 +84,17 @@ fun SchoolAccountSettingsCard() {
                     }
                 ) {
                     Text(
-                        if (workingAction == "directory") "Eşitleniyor…" else "Öğrenciler",
-                        fontSize = OptikTextSize.micro
+                        if (workingAction == "directory") "Eşitleniyor…" else "Öğrencileri eşitle",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            OutlinedButton(
+            ProductSecondaryButton(
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = OptikSpacing.sm),
                 enabled = workingAction == null,
                 onClick = {
                     workingAction = "cloud"
@@ -134,11 +117,13 @@ fun SchoolAccountSettingsCard() {
                     if (workingAction == "cloud") {
                         "Eşitleniyor…"
                     } else if (teacherAccount) {
-                        "Sonuçları Eşitle"
+                        "Sonuçları eşitle"
                     } else {
-                        "Sınav / Sonuç"
+                        "Sınavları eşitle"
                     },
-                    fontSize = OptikTextSize.micro
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -156,7 +141,18 @@ fun SchoolAccountSettingsCard() {
             enabled = workingAction == null,
             onClick = account.signOut
         ) {
-            Text("Çıkış Yap", color = MaterialTheme.colorScheme.error, fontSize = OptikTextSize.micro)
+            Text("Çıkış yap", color = MaterialTheme.colorScheme.error)
         }
     }
+}
+
+@Composable
+private fun AccountStatusLine(label: String, value: String) {
+    Text(
+        "$label: $value",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis
+    )
 }

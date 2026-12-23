@@ -47,8 +47,8 @@ fun OptikTheme(
     darkTheme: Boolean,
     content: @Composable () -> Unit
 ) {
-    val fontFamily = rememberOptikFontFamily()
-    val typography = remember(fontFamily) { optikTypography(fontFamily) }
+    val families = rememberOptikFontFamilies()
+    val typography = remember(families) { optikTypography(families) }
     val colorScheme = remember(darkTheme) { if (darkTheme) optikDarkColorScheme() else optikLightColorScheme() }
     val extended = if (darkTheme) OptikDarkExtendedColors else OptikLightExtendedColors
 

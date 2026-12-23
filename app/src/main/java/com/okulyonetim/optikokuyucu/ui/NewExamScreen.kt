@@ -1,25 +1,20 @@
 package com.okulyonetim.optikokuyucu.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,13 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.okulyonetim.optikokuyucu.exam.Exam
 import com.okulyonetim.optikokuyucu.exam.ExamFactory
 import com.okulyonetim.optikokuyucu.exam.ExamParticipant
 import com.okulyonetim.optikokuyucu.exam.ExamScoreMode
@@ -56,13 +47,13 @@ import com.okulyonetim.optikokuyucu.settings.AppSettingsRepository
 import com.okulyonetim.optikokuyucu.settings.ReadyTemplateVisibilityRepository
 import com.okulyonetim.optikokuyucu.student.FileStudentRosterRepository
 import com.okulyonetim.optikokuyucu.student.StudentSchoolIdentity
+import com.okulyonetim.optikokuyucu.text.TurkishText
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
-import com.okulyonetim.optikokuyucu.text.TurkishText
 
 private data class ExamTemplateOption(
     val name: String,
@@ -399,11 +390,9 @@ fun NewExamScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             ProductTopBar(
-                title = if (existingExam == null) "Yeni Sınav" else "Sınavı Düzenle",
-                leadingText = "‹",
-                onLeadingClick = onBack,
-                actionText = "Kaydet",
-                onActionClick = saveExam
+                title = if (existingExam == null) "Yeni sınav" else "Sınavı düzenle",
+                onBack = onBack,
+                actions = { ProductBarButton("Kaydet", onClick = saveExam) }
             )
         }
     ) { innerPadding ->
@@ -412,26 +401,23 @@ fun NewExamScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+                .padding(horizontal = OptikSpacing.page).padding(bottom = OptikSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
         ) {
             ProductSettingsSection(
-                title = "Temel Bilgiler",
-                description = if (existingExam == null) "Sınavın adını, okulunu ve tarihini belirleyin." else "Sınav bilgilerini güncelleyin."
+                title = "Sınav"
             ) {
-                RoundedExamField(examName, { examName = it }, "Sınav Adı *", "✎")
-                RoundedExamField(folderName, { folderName = it }, "Klasör (isteğe bağlı)", "▤")
+                ExamField(examName, { examName = it }, "Sınav adı")
+                ExamField(folderName, { folderName = it }, "Klasör (isteğe bağlı)")
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    ExamSelectField(
-                        label = "Okul *",
-                        value = schoolName.ifBlank { "Okul seçin" },
-                        symbol = "⌂",
+                    ProductSelectField(
+                        label = "Okul",
+                        value = schoolName.ifBlank { "Okul seç" },
                         onClick = { schoolMenuOpen = true }
                     )
                     DropdownMenu(
                         expanded = schoolMenuOpen,
-                        onDismissRequest = { schoolMenuOpen = false },
-                        containerColor = MaterialTheme.colorScheme.surface
+                        onDismissRequest = { schoolMenuOpen = false }
                     ) {
                         schoolOptions.forEach { school ->
                             DropdownMenuItem(
@@ -445,52 +431,39 @@ fun NewExamScreen(
                     }
                 }
                 Text(
-                    "1–4. sınıflar seçildiğinde İlkokul, 5–8. sınıflar seçildiğinde Ortaokul otomatik seçilir.",
-                    fontSize = OptikTextSize.micro,
+                    "Katılımcı sınıfları seçince okul kendiliğinden belirlenir.",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                ExamSelectField(
+                ProductSelectField(
                     label = "Tarih",
                     value = dateText,
-                    symbol = "▣",
                     onClick = ::openDatePicker
                 )
             }
 
             ProductSettingsSection(
-                title = "Sınav Yapısı ve Optik Form",
-                description = "Önce tek ders / çoklu ders seçin. Yalnız bu yapıya uygun optik formlar listelenir."
+                title = "Form"
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StructureModeCard(
-                        modifier = Modifier.weight(1f).height(86.dp),
-                        mode = ExamStructureMode.SINGLE,
-                        selected = structureMode == ExamStructureMode.SINGLE,
-                        enabled = !templateLocked,
-                        onClick = { setStructureMode(ExamStructureMode.SINGLE) }
-                    )
-                    StructureModeCard(
-                        modifier = Modifier.weight(1f).height(86.dp),
-                        mode = ExamStructureMode.MULTI,
-                        selected = structureMode == ExamStructureMode.MULTI,
-                        enabled = !templateLocked,
-                        onClick = { setStructureMode(ExamStructureMode.MULTI) }
-                    )
-                }
+                ProductSegmentedChoice(
+                    options = ExamStructureMode.entries.map { it to it.title },
+                    selected = structureMode,
+                    enabled = !templateLocked,
+                    onSelect = ::setStructureMode
+                )
 
                 if (templateLocked) {
                     Text(
-                        "Okunmuş kağıt bulunduğu için sınav yapısı ve optik form kilitli.",
-                        fontSize = OptikTextSize.micro,
+                        "Kağıt okunduğu için form artık değiştirilemez.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    ExamSelectField(
-                        label = "Optik Form * · ${compatibleOptions.size} uyumlu form",
+                    ProductSelectField(
+                        label = "Optik form, ${compatibleOptions.size} uygun seçenek",
                         value = selectedTemplate.name,
-                        symbol = "F",
                         enabled = !templateLocked,
                         onClick = {
                             refreshTemplateOptions()
@@ -500,8 +473,7 @@ fun NewExamScreen(
                     DropdownMenu(
                         modifier = Modifier.heightIn(max = 340.dp),
                         expanded = templateMenuOpen,
-                        onDismissRequest = { templateMenuOpen = false },
-                        containerColor = MaterialTheme.colorScheme.surface
+                        onDismissRequest = { templateMenuOpen = false }
                     ) {
                         compatibleOptions.forEach { option ->
                             DropdownMenuItem(
@@ -529,17 +501,15 @@ fun NewExamScreen(
 
                 if (singleSubjectExam) {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        ExamSelectField(
-                            label = "Ders *",
-                            value = subjectName.ifBlank { "Ders seçin" },
-                            symbol = "D",
+                        ProductSelectField(
+                            label = "Ders",
+                            value = subjectName.ifBlank { "Ders seç" },
                             onClick = { subjectMenuOpen = true }
                         )
                         DropdownMenu(
                             modifier = Modifier.heightIn(max = 320.dp),
                             expanded = subjectMenuOpen,
-                            onDismissRequest = { subjectMenuOpen = false },
-                            containerColor = MaterialTheme.colorScheme.surface
+                            onDismissRequest = { subjectMenuOpen = false }
                         ) {
                             if (subjectOptions.isEmpty()) {
                                 DropdownMenuItem(
@@ -562,18 +532,17 @@ fun NewExamScreen(
                     }
                 } else {
                     Text(
-                        "Çoklu ders sınavında dersler seçilen optik formdaki soru gruplarından otomatik alınır.",
-                        fontSize = OptikTextSize.micro,
+                        "Dersler, seçtiğin formdaki soru gruplarından gelir.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    ExamSelectField("Kitapçık Sayısı", "$bookletCount kitapçık", "K") { bookletMenuOpen = true }
+                    ProductSelectField("Kitapçık sayısı", "$bookletCount kitapçık") { bookletMenuOpen = true }
                     DropdownMenu(
                         expanded = bookletMenuOpen,
-                        onDismissRequest = { bookletMenuOpen = false },
-                        containerColor = MaterialTheme.colorScheme.surface
+                        onDismissRequest = { bookletMenuOpen = false }
                     ) {
                         (1..8).forEach { count ->
                             DropdownMenuItem(
@@ -586,15 +555,13 @@ fun NewExamScreen(
             }
 
             ProductSettingsSection(
-                title = "Puanlama",
-                description = if (singleSubjectExam) "Tek ders için net veya puanlama yöntemini belirleyin." else "Deneme sınavının değerlendirme yöntemini belirleyin."
+                title = "Puanlama"
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    ExamSelectField("Puanlama Türü", scoringTypeLabel(scoringType), "P") { scoringTypeMenuOpen = true }
+                    ProductSelectField("Puanlama türü", scoringTypeLabel(scoringType)) { scoringTypeMenuOpen = true }
                     DropdownMenu(
                         expanded = scoringTypeMenuOpen,
-                        onDismissRequest = { scoringTypeMenuOpen = false },
-                        containerColor = MaterialTheme.colorScheme.surface
+                        onDismissRequest = { scoringTypeMenuOpen = false }
                     ) {
                         allowedScoringTypes.forEach { type ->
                             DropdownMenuItem(
@@ -611,22 +578,10 @@ fun NewExamScreen(
                 }
 
                 if (officialMebScoring) {
-                    ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("MEB puanlama kuralı", fontSize = OptikTextSize.micro, fontWeight = FontWeight.SemiBold)
-                                ProductStatusBadge("MEB 2026", ProductBadgeTone.GREEN)
-                            }
-                            Text(
-                                "3 yanlış 1 doğruyu götürür · 100–500 ölçeği · standart puan ve ders katsayıları otomatik uygulanır.",
-                                fontSize = OptikTextSize.micro,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    ProductNotice("MEB 2026 kuralı uygulanır: 3 yanlış 1 doğruyu götürür, puan ders katsayılarıyla 100–500 arasında hesaplanır.")
                 } else {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        ExamSelectField("Sonuç Gösterimi", scoreModeLabel(scoreMode), "#") { scoreModeMenuOpen = true }
+                        ProductSelectField("Sonuç gösterimi", scoreModeLabel(scoreMode)) { scoreModeMenuOpen = true }
                         DropdownMenu(expanded = scoreModeMenuOpen, onDismissRequest = { scoreModeMenuOpen = false }) {
                             ExamScoreMode.entries.forEach { mode ->
                                 DropdownMenuItem(text = { Text(scoreModeLabel(mode)) }, onClick = { scoreMode = mode; scoreModeMenuOpen = false })
@@ -634,7 +589,7 @@ fun NewExamScreen(
                         }
                     }
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        ExamSelectField("Yanlış Cevaplar", wrongPolicyLabel(wrongPolicy), "✓") { wrongMenuOpen = true }
+                        ProductSelectField("Yanlış cevaplar", wrongPolicyLabel(wrongPolicy)) { wrongMenuOpen = true }
                         DropdownMenu(expanded = wrongMenuOpen, onDismissRequest = { wrongMenuOpen = false }) {
                             WrongAnswerPolicy.entries.forEach { policy ->
                                 DropdownMenuItem(text = { Text(wrongPolicyLabel(policy)) }, onClick = { wrongPolicy = policy; wrongMenuOpen = false })
@@ -643,17 +598,16 @@ fun NewExamScreen(
                     }
 
                     if (scoringType == ExamScoringType.CUSTOM) {
-                        RoundedExamField(customWrongDivisorText, { customWrongDivisorText = it }, "Özel Yanlış Oranı", "÷")
+                        ExamField(customWrongDivisorText, { customWrongDivisorText = it }, "Kaç yanlış bir doğruyu götürür?")
                         if (scoreMode == ExamScoreMode.SCALED && customLessonOptions.size > 1) {
-                            ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
+                            ProductPanel(modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Ders Ağırlıkları", fontSize = OptikTextSize.micro, fontWeight = FontWeight.SemiBold)
+                                    Text("Ders ağırlıkları", style = MaterialTheme.typography.titleSmall)
                                     customLessonOptions.forEach { lesson ->
-                                        RoundedExamField(
+                                        ExamField(
                                             customLessonWeightTexts[lesson.id] ?: "1",
                                             { value -> customLessonWeightTexts = customLessonWeightTexts + (lesson.id to value) },
-                                            "${lesson.name} Ağırlığı",
-                                            "×"
+                                            "${lesson.name} ağırlığı"
                                         )
                                     }
                                 }
@@ -662,28 +616,26 @@ fun NewExamScreen(
                     }
                     if (scoreMode == ExamScoreMode.SCALED) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.weight(1f)) { RoundedExamField(minimumScoreText, { minimumScoreText = it }, "Taban Puan", "↓") }
-                            Box(Modifier.weight(1f)) { RoundedExamField(maximumScoreText, { maximumScoreText = it }, "Tavan Puan", "↑") }
+                            Box(Modifier.weight(1f)) { ExamField(minimumScoreText, { minimumScoreText = it }, "Taban puan") }
+                            Box(Modifier.weight(1f)) { ExamField(maximumScoreText, { maximumScoreText = it }, "Tavan puan") }
                         }
                     }
                 }
             }
 
             ProductSettingsSection(
-                title = "Sınava Girecek Öğrenciler",
-                description = "Sınıfı toplu seçin veya bireysel öğrenci ekleyin. Seçim zorunlu değildir."
+                title = "Katılımcılar",
+                description = "Seçersen kağıdı okunmayan öğrencileri de görürsün. Boş bırakabilirsin."
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    ExamSelectField(
-                        "Toplu Sınıf Seçimi",
-                        if (selectedClasses.isEmpty()) "Sınıf seçin" else selectedClasses.sortedWith(TurkishText.CLASS_ORDER).joinToString(", "),
-                        "S"
+                    ProductSelectField(
+                        "Sınıflar",
+                        if (selectedClasses.isEmpty()) "Sınıf seç" else selectedClasses.sortedWith(TurkishText.CLASS_ORDER).joinToString(", ")
                     ) { classMenuOpen = true }
                     DropdownMenu(
                         modifier = Modifier.heightIn(max = 320.dp),
                         expanded = classMenuOpen,
-                        onDismissRequest = { classMenuOpen = false },
-                        containerColor = MaterialTheme.colorScheme.surface
+                        onDismissRequest = { classMenuOpen = false }
                     ) {
                         if (classNames.isEmpty()) {
                             DropdownMenuItem(text = { Text("Önce öğrenci içe aktarın") }, enabled = false, onClick = {})
@@ -694,7 +646,7 @@ fun NewExamScreen(
                                     text = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Checkbox(checked = className in selectedClasses, onCheckedChange = null)
-                                            Text("$className · $count öğrenci", style = MaterialTheme.typography.bodySmall)
+                                            Text("$className, $count öğrenci", style = MaterialTheme.typography.bodySmall)
                                         }
                                     },
                                     onClick = {
@@ -709,16 +661,14 @@ fun NewExamScreen(
                 }
 
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    ExamSelectField(
-                        "Bireysel Öğrenci Seçimi",
-                        if (selectedStudentKeys.isEmpty()) "Öğrenci seçin" else "${selectedStudentKeys.size} öğrenci seçildi",
-                        "Ö"
+                    ProductSelectField(
+                        "Tek tek öğrenciler",
+                        if (selectedStudentKeys.isEmpty()) "Öğrenci seç" else "${selectedStudentKeys.size} öğrenci seçildi"
                     ) { studentMenuOpen = true }
                     DropdownMenu(
                         modifier = Modifier.heightIn(max = 360.dp),
                         expanded = studentMenuOpen,
-                        onDismissRequest = { studentMenuOpen = false },
-                        containerColor = MaterialTheme.colorScheme.surface
+                        onDismissRequest = { studentMenuOpen = false }
                     ) {
                         if (roster.isEmpty()) {
                             DropdownMenuItem(text = { Text("Önce öğrenci içe aktarın") }, enabled = false, onClick = {})
@@ -731,7 +681,7 @@ fun NewExamScreen(
                                             Column {
                                                 Text(student.fullName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 Text(
-                                                    "${student.className} · No ${student.studentNumber}",
+                                                    "${student.className}  ${student.studentNumber}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -751,29 +701,18 @@ fun NewExamScreen(
                     }
                 }
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (selectedParticipants.isEmpty()) "Katılımcı seçilmedi · serbest tarama" else "${selectedParticipants.size} öğrenci sınava eklenecek",
-                        modifier = Modifier.weight(1f),
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    ProductStatusBadge(
-                        if (selectedParticipants.isEmpty()) "SERBEST" else "${selectedParticipants.size} ÖĞRENCİ",
-                        if (selectedParticipants.isEmpty()) ProductBadgeTone.NEUTRAL else ProductBadgeTone.GREEN
-                    )
+                if (selectedParticipants.isNotEmpty()) {
+                    Text("Sınava ${selectedParticipants.size} öğrenci girecek", style = MaterialTheme.typography.titleSmall)
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("Öğrenciye Özel Form", fontSize = OptikTextSize.small, fontWeight = FontWeight.SemiBold)
+                        Text("Öğrenciye özel form", style = MaterialTheme.typography.titleSmall)
                         Text(
                             when {
-                                !designerBackedForm -> "Form Editörü ile oluşturulmuş bir form seçin."
-                                selectedParticipants.isEmpty() -> "Önce sınıf veya öğrenci seçin."
-                                else -> "Öğrenci bilgileri forma otomatik işlenir."
+                                !designerBackedForm -> "Form editöründe hazırlanmış bir form seç."
+                                selectedParticipants.isEmpty() -> "Önce sınıf veya öğrenci seç."
+                                else -> "Ad, sınıf ve numara forma basılır."
                             },
                             fontSize = OptikTextSize.micro,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -787,104 +726,19 @@ fun NewExamScreen(
                 }
             }
 
-            if (status.isNotBlank()) {
-                ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(11.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ProductStatusBadge("UYARI", ProductBadgeTone.RED)
-                        Text(status, Modifier.weight(1f), color = MaterialTheme.colorScheme.error, fontSize = OptikTextSize.micro)
-                    }
-                }
-            }
+            if (status.isNotBlank()) ProductNotice(status, tone = ProductBadgeTone.RED)
         }
     }
 }
 
 @Composable
-private fun StructureModeCard(
-    modifier: Modifier,
-    mode: ExamStructureMode,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit
-) {
-    val light = !(LocalProductThemeController.current?.isDark ?: false)
-    val background = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-    val content = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-    Surface(
-        modifier = modifier.clickable(enabled = enabled, onClick = onClick),
-        color = background,
-        contentColor = content,
-        shape = OptikShape.md,
-        border = androidx.compose.foundation.BorderStroke(
-            if (selected) 1.5.dp else 1.dp,
-            when {
-                selected -> MaterialTheme.colorScheme.primary
-                light -> MaterialTheme.colorScheme.outline
-                else -> MaterialTheme.colorScheme.outlineVariant
-            }
-        ),
-        shadowElevation = if (light) 1.dp else 0.dp
-    ) {
-        Column(Modifier.padding(horizontal = 11.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(mode.title, fontSize = OptikTextSize.small, fontWeight = FontWeight.Bold)
-                if (selected) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            }
-            Text(mode.description, fontSize = OptikTextSize.micro, color = content.copy(alpha = 0.72f), maxLines = 2)
-        }
-    }
-}
-
-@Composable
-private fun ExamSelectField(
-    label: String,
-    value: String,
-    symbol: String,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
-    ProductCompactCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = if (enabled) onClick else null
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ProductInitialBadge(symbol)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(label, fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    value,
-                    fontSize = OptikTextSize.small,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Text(if (enabled) "⌄" else "🔒", color = MaterialTheme.colorScheme.primary, fontSize = OptikTextSize.bodyLarge)
-        }
-    }
-}
-
-@Composable
-private fun RoundedExamField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    prefix: String
-) {
-    OutlinedTextField(
+private fun ExamField(value: String, onValueChange: (String) -> Unit, label: String) {
+    ProductTextField(
         modifier = Modifier.fillMaxWidth(),
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, fontSize = OptikTextSize.micro) },
-        leadingIcon = { Text(prefix, color = MaterialTheme.colorScheme.primary, fontSize = OptikTextSize.body) },
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium,
-        shape = OptikShape.md
+        label = { Text(label) },
+        singleLine = true
     )
 }
 

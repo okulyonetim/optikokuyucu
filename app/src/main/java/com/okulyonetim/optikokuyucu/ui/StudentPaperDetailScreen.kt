@@ -2,27 +2,36 @@ package com.okulyonetim.optikokuyucu.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,15 +40,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import com.okulyonetim.optikokuyucu.R
 import com.okulyonetim.optikokuyucu.exam.ExamPaperLink
@@ -65,10 +77,11 @@ import com.okulyonetim.optikokuyucu.omr.template.OmrRecognitionBindingsResolver
 import com.okulyonetim.optikokuyucu.student.FileStudentRosterRepository
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
 
-private enum class StudentPaperTab { CONTENT, IMAGE }
+private enum class StudentPaperTab { RESULT, ANSWERS, INFO, IMAGE }
 
 
 @Composable
@@ -86,7 +99,11 @@ fun StudentPaperDetailScreen(
 
     when {
         !workspaceState.loaded -> Column(modifier = Modifier.fillMaxSize()) {
-            ProductTopBar(title = "Öğrenci Sonucu", leadingText = "×", onLeadingClick = onBack)
+            ProductTopBar(
+                title = "Öğrenci Sonucu",
+                onBack = onBack,
+                closes = true
+            )
             ProductLoadingState("Kağıt açılıyor…")
         }
         workspace == null || record == null || link == null -> Column(
@@ -95,7 +112,7 @@ fun StudentPaperDetailScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text("Öğrenci kağıdı bulunamadı.", color = MaterialTheme.colorScheme.error)
-            OutlinedButton(onClick = onBack) { Text("Sınava dön") }
+            ProductSecondaryButton(onClick = onBack) { Text("Sınava dön") }
         }
         else -> StudentPaperContent(workspace, scanRecordId, onBack)
     }
@@ -126,7 +143,10 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
         studentRepository.findByNumber(detectedStudentNumber)
     }
 
-    var tab by remember { mutableStateOf(StudentPaperTab.CONTENT) }
+    // Numarası okunamayan kağıtta ilk iş öğrenciyi bulmaktır.
+    var tab by rememberSaveable(scanRecordId) {
+        mutableStateOf(if (detectedStudentNumber.isBlank()) StudentPaperTab.INFO else StudentPaperTab.RESULT)
+    }
     var studentName by remember(examId, scanRecordId) {
         mutableStateOf(link.studentName.ifBlank { rosterStudent?.fullName.orEmpty() })
     }
@@ -143,7 +163,7 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
     var bookletCode by remember(examId, scanRecordId) {
         mutableStateOf(link.bookletCode.ifBlank { recognitionBindings.booklet(record).orEmpty() })
     }
-    var status by remember { mutableStateOf("") }
+    val feedback = LocalAppFeedback.current
     var deleteDialogOpen by remember { mutableStateOf(false) }
     var conflictingPapers by remember { mutableStateOf<List<ExamPaperLink>>(emptyList()) }
     var lookedUpStudent by remember(examId, scanRecordId) { mutableStateOf(rosterStudent) }
@@ -163,9 +183,9 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
                 output.flush()
             }
         }.onSuccess {
-            status = "Öğrenci sonuç PDF'i kaydedildi."
+            feedback.success("Öğrenci sonuç PDF'i kaydedildi.")
         }.onFailure { error ->
-            status = "PDF kaydedilemedi: ${error.message ?: error.javaClass.simpleName}"
+            feedback.error("PDF kaydedilemedi: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 
@@ -220,7 +240,6 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
         record.answers.mapNotNull { questionLessonPrefix(it.questionId) }.distinct()
     }
     var selectedLesson by remember(record.id) { mutableStateOf(lessonPrefixes.firstOrNull()) }
-    var lessonMenuOpen by remember { mutableStateOf(false) }
     val reviewAnswers = record.answers.filter {
         it.state == RecordedAnswerState.SUSPICIOUS || it.state == RecordedAnswerState.DOUBLE_MARK
     }
@@ -243,13 +262,8 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
             scanRepository.setManualAnswer(scanRecordId, questionId, selectedChoice)
         }.onSuccess {
             reloadAnswers()
-            status = if (selectedChoice == null) {
-                "${questionDisplayNumber(questionId)}. soru manuel olarak boş yapıldı."
-            } else {
-                "${questionDisplayNumber(questionId)}. soru manuel olarak $selectedChoice işaretlendi."
-            }
         }.onFailure { error ->
-            status = "Cevap düzeltilemedi: ${error.message ?: error.javaClass.simpleName}"
+            feedback.error("Cevap düzeltilemedi: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 
@@ -258,9 +272,8 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
             scanRepository.clearManualAnswer(scanRecordId, questionId)
         }.onSuccess {
             reloadAnswers()
-            status = "${questionDisplayNumber(questionId)}. soru taramadaki orijinal cevaba döndürüldü."
         }.onFailure { error ->
-            status = "Orijinal cevaba dönülemedi: ${error.message ?: error.javaClass.simpleName}"
+            feedback.error("Orijinal cevaba dönülemedi: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 
@@ -276,11 +289,9 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
             studentNumber = student.studentNumber
             studentName = student.fullName
             className = student.className
-            status = "Öğrenci bulundu · ${student.fullName} · ${student.className}"
         } else if (previous != null && studentName == previous.fullName) {
             studentName = ""
             className = ""
-            status = ""
         }
     }
 
@@ -308,9 +319,9 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
         }.onSuccess { updated ->
             currentExam = updated
             records = records.filterNot { it.id in replacedIds }
-            status = "Öğrenci bilgileri kaydedildi"
+            feedback.success("Öğrenci bilgileri kaydedildi")
         }.onFailure { error ->
-            status = "Kaydedilemedi: ${error.message ?: error.javaClass.simpleName}"
+            feedback.error("Kaydedilemedi: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 
@@ -325,7 +336,7 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
             pendingStudentPdf = bytes
             studentPdfLauncher.launch(studentResultFileName(currentExam.name, studentName, studentNumber))
         }.onFailure { error ->
-            status = "PDF hazırlanamadı: ${error.message ?: error.javaClass.simpleName}"
+            feedback.error("PDF hazırlanamadı: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 
@@ -338,7 +349,7 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
             onBack()
         }.onFailure { error ->
             deleteDialogOpen = false
-            status = "Silinemedi: ${error.message ?: error.javaClass.simpleName}"
+            feedback.error("Silinemedi: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 
@@ -388,284 +399,222 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
         )
     }
 
+    val marks = record.answers.map { bubbleMark(it, evaluations[it.questionId]) }
+    val marksByLesson = record.answers.groupBy({ questionLessonPrefix(it.questionId) }, { bubbleMark(it, evaluations[it.questionId]) })
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             ProductTopBar(
                 title = title,
-                leadingText = "×",
-                onLeadingClick = onBack,
-                actionText = "Kaydet",
-                onActionClick = { saveMetadata() }
+                subtitle = listOf(className, currentExam.name).filter(String::isNotBlank).joinToString(", "),
+                onBack = onBack,
+                actions = {
+                    ProductBarAction(
+                        Icons.Outlined.PictureAsPdf, "Öğrenci PDF raporu", enabled = presentation != null, onClick = ::createStudentPdf
+                    )
+                    ProductBarAction(Icons.Rounded.DeleteOutline, "Kağıdı sınavdan sil", onClick = { deleteDialogOpen = true })
+                }
             )
         },
-        bottomBar = { StudentResultSummaryBar(metrics) }
+        bottomBar = { if (tab == StudentPaperTab.ANSWERS) StudentResultSummaryBar(metrics) }
     ) { innerPadding ->
-        Column(modifier = Modifier.fillMaxSize().padding(innerPadding).padding(top = 8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ProductFilterPill(
-                    label = "İçerik",
-                    selected = tab == StudentPaperTab.CONTENT,
-                    onClick = { tab = StudentPaperTab.CONTENT }
-                )
-                ProductFilterPill(
-                    label = "Resim",
-                    selected = tab == StudentPaperTab.IMAGE,
-                    onClick = { tab = StudentPaperTab.IMAGE }
-                )
-            }
-
-            if (tab == StudentPaperTab.CONTENT) {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(0.dp)
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            ProductTabs(
+                items = listOf(
+                    ProductTabItem(StudentPaperTab.RESULT, "Sonuç"),
+                    ProductTabItem(StudentPaperTab.ANSWERS, "Cevaplar", reviewAnswers.size.takeIf { it > 0 }?.toString()),
+                    ProductTabItem(StudentPaperTab.INFO, "Bilgiler", "!".takeIf { studentNumber.isBlank() }),
+                    ProductTabItem(StudentPaperTab.IMAGE, "Kağıt")
+                ),
+                selected = tab,
+                onSelect = { tab = it }
+            )
+            when (tab) {
+                StudentPaperTab.RESULT -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(OptikSpacing.page),
+                    verticalArrangement = Arrangement.spacedBy(OptikSpacing.lg)
                 ) {
-                    item {
-                        StudentResultHero(result = presentation, hasKey = matchingKey != null)
-                    }
-                    presentation?.takeIf { it.lessons.isNotEmpty() }?.let { result ->
-                        item { StudentResultLessonDashboard(result) }
-                    }
-                    item {
-                        MetadataEditor(
-                            studentNumber = studentNumber,
-                            className = className,
-                            studentName = studentName,
-                            bookletCode = bookletCode,
-                            selectedLesson = selectedLesson,
-                            lessonPrefixes = lessonPrefixes,
-                            lessonName = workspace.lessonNames::nameOf,
-                            lessonMenuOpen = lessonMenuOpen,
-                            status = status,
-                            pdfEnabled = presentation != null,
-                            onNumberChanged = { value ->
-                                studentNumber = value.filter(Char::isDigit)
-                                lookupStudent(studentNumber)
-                            },
-                            onClassChanged = { className = it },
-                            onNameChanged = { studentName = it },
-                            onBookletChanged = { bookletCode = it.uppercase(TurkishText.LOCALE).take(2) },
-                            onLessonMenuChanged = { lessonMenuOpen = it },
-                            onLessonSelected = { selectedLesson = it; lessonMenuOpen = false; onlyReview = false },
-                            onPdf = ::createStudentPdf,
-                            onDelete = { deleteDialogOpen = true }
-                        )
-                    }
+                    item { StudentResultHero(result = presentation, hasKey = matchingKey != null, marks = marks) }
                     if (reviewAnswers.isNotEmpty()) {
                         item {
-                            ReviewQuestionsCard(
-                                count = reviewAnswers.size,
-                                onlyReview = showOnlyReview,
-                                onToggle = { onlyReview = !showOnlyReview }
+                            ProductNotice(
+                                "${reviewAnswers.size} soruda işaret net okunamadı.",
+                                tone = ProductBadgeTone.ORANGE,
+                                action = {
+                                    TextButton(onClick = {
+                                        onlyReview = true
+                                        tab = StudentPaperTab.ANSWERS
+                                    }) { Text("Göster", color = OptikTheme.status.warning.content) }
+                                }
+                            )
+                        }
+                    }
+                    presentation?.let { result ->
+                        item { StudentResultLessonDashboard(result, marksOf = { marksByLesson[it].orEmpty() }) }
+                    }
+                }
+
+                StudentPaperTab.ANSWERS -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = OptikSpacing.lg, bottom = OptikSpacing.xl),
+                    verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)
+                ) {
+                    item {
+                        Column(
+                            modifier = Modifier.padding(bottom = OptikSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
+                        ) {
+                            if (lessonPrefixes.size > 1 || reviewAnswers.isNotEmpty()) {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = OptikSpacing.page),
+                                    horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
+                                ) {
+                                    if (reviewAnswers.isNotEmpty()) {
+                                        item {
+                                            ProductFilterPill("Kontrol", reviewAnswers.size, showOnlyReview) { onlyReview = true }
+                                        }
+                                    }
+                                    item {
+                                        ProductFilterPill("Tümü", record.answers.size, !showOnlyReview && selectedLesson == null) {
+                                            onlyReview = false
+                                            selectedLesson = null
+                                        }
+                                    }
+                                    if (lessonPrefixes.size > 1) {
+                                        items(lessonPrefixes, key = { it }) { prefix ->
+                                            ProductFilterPill(
+                                                workspace.lessonNames.nameOf(prefix),
+                                                selected = !showOnlyReview && selectedLesson == prefix
+                                            ) {
+                                                onlyReview = false
+                                                selectedLesson = prefix
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                "Düzeltmek için doğru şıkka dokun. Seçili şıkka yeniden dokunursan soru boş kalır.",
+                                modifier = Modifier.padding(horizontal = 20.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     if (visibleAnswers.isEmpty()) {
-                        item {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                shape = OptikShape.lg,
-                                color = MaterialTheme.colorScheme.surface
-                            ) {
-                                Text("Bu ders için soru kaydı bulunamadı.", modifier = Modifier.padding(14.dp))
-                            }
-                        }
-                    } else {
-                        item {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-                                shape = OptikShape.md,
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                            ) {
-                                Text(
-                                    "Cevabı düzeltmek için şıkkın üzerine dokunun. Seçili şıkkın üzerine tekrar dokunursanız soru boş yapılır. Değişiklikler puan, net ve raporlara anında yansır.",
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    fontSize = OptikTextSize.micro,
-                                    lineHeight = 16.sp
-                                )
-                            }
-                        }
-                        items(visibleAnswers, key = { it.questionId }) { answer ->
-                            QuestionAnswerRow(
-                                answer = answer,
-                                lessonName = questionLessonPrefix(answer.questionId)
-                                    ?.takeIf { showOnlyReview && lessonPrefixes.size > 1 }
-                                    ?.let(workspace.lessonNames::nameOf),
-                                evaluation = evaluations[answer.questionId],
-                                manuallyEdited = answer.questionId in correctedQuestions,
-                                onChoiceClick = { choice ->
-                                    setManualAnswer(
-                                        answer.questionId,
-                                        if (answer.selectedChoice == choice) null else choice
-                                    )
-                                },
-                                onRestoreOriginal = { restoreOriginalAnswer(answer.questionId) }
-                            )
-                        }
+                        item { ProductEmptyState("Soru bulunamadı", "Bu derse ait okunmuş soru yok.") }
                     }
-                    item { Spacer(Modifier.height(14.dp)) }
-                }
-            } else {
-                Column(modifier = Modifier.weight(1f)) {
-                    StudentResultHero(result = presentation, hasKey = matchingKey != null)
-                    Box(modifier = Modifier.weight(1f)) {
-                        StudentPaperImagePanel(
-                            scanRecordId = scanRecordId,
-                            record = record,
-                            evaluations = evaluations,
-                            templateSelection = currentExam.templateSelection
+                    itemsIndexed(visibleAnswers, key = { _, answer -> answer.questionId }) { index, answer ->
+                        QuestionAnswerRow(
+                            answer = answer,
+                            shape = OptikShape.segment(index, visibleAnswers.size),
+                            lessonName = questionLessonPrefix(answer.questionId)
+                                ?.takeIf { lessonPrefixes.size > 1 && (showOnlyReview || selectedLesson == null) }
+                                ?.let(workspace.lessonNames::nameOf),
+                            evaluation = evaluations[answer.questionId],
+                            manuallyEdited = answer.questionId in correctedQuestions,
+                            onChoiceClick = { choice ->
+                                setManualAnswer(answer.questionId, if (answer.selectedChoice == choice) null else choice)
+                            },
+                            onRestoreOriginal = { restoreOriginalAnswer(answer.questionId) }
                         )
                     }
                 }
+
+                StudentPaperTab.INFO -> StudentInfoForm(
+                    studentNumber = studentNumber,
+                    className = className,
+                    studentName = studentName,
+                    bookletCode = bookletCode,
+                    known = lookedUpStudent != null,
+                    onNumberChanged = { value ->
+                        studentNumber = value.filter(Char::isDigit)
+                        lookupStudent(studentNumber)
+                    },
+                    onClassChanged = { className = it },
+                    onNameChanged = { studentName = it },
+                    onBookletChanged = { bookletCode = it.uppercase(TurkishText.LOCALE).take(2) },
+                    onSave = { saveMetadata() }
+                )
+
+                StudentPaperTab.IMAGE -> StudentPaperImagePanel(
+                    scanRecordId = scanRecordId,
+                    record = record,
+                    evaluations = evaluations,
+                    templateSelection = currentExam.templateSelection
+                )
             }
         }
     }
 }
 
 @Composable
-private fun MetadataEditor(
+private fun StudentInfoForm(
     studentNumber: String,
     className: String,
     studentName: String,
     bookletCode: String,
-    selectedLesson: String?,
-    lessonPrefixes: List<String>,
-    lessonName: (String) -> String,
-    lessonMenuOpen: Boolean,
-    status: String,
-    pdfEnabled: Boolean,
+    known: Boolean,
     onNumberChanged: (String) -> Unit,
     onClassChanged: (String) -> Unit,
     onNameChanged: (String) -> Unit,
     onBookletChanged: (String) -> Unit,
-    onLessonMenuChanged: (Boolean) -> Unit,
-    onLessonSelected: (String?) -> Unit,
-    onPdf: () -> Unit,
-    onDelete: () -> Unit
+    onSave: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(OptikSpacing.page),
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                modifier = Modifier.weight(1f),
-                value = studentNumber,
-                onValueChange = onNumberChanged,
-                label = { Text("Numara") },
-                singleLine = true,
-                shape = OptikShape.md
-            )
-            OutlinedTextField(
+        ProductTextField(
+            modifier = Modifier.fillMaxWidth(),
+            value = studentNumber,
+            onValueChange = onNumberChanged,
+            label = { Text("Öğrenci numarası") },
+            supportingText = {
+                Text(
+                    when {
+                        known -> "Öğrenci listende kayıtlı."
+                        studentNumber.isBlank() -> "Numarayı yaz; ad ve sınıf listeden gelir."
+                        else -> "Bu numara öğrenci listesinde yok."
+                    }
+                )
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true
+        )
+        ProductTextField(
+            modifier = Modifier.fillMaxWidth(),
+            value = studentName,
+            onValueChange = onNameChanged,
+            label = { Text("Ad soyad") },
+            singleLine = true
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md)) {
+            ProductTextField(
                 modifier = Modifier.weight(1f),
                 value = className,
                 onValueChange = onClassChanged,
                 label = { Text("Sınıf") },
-                singleLine = true,
-                shape = OptikShape.md
+                singleLine = true
             )
-        }
-        OutlinedTextField(
-            modifier = Modifier.fillMaxWidth(),
-            value = studentName,
-            onValueChange = onNameChanged,
-            label = { Text("Ad Soyad") },
-            singleLine = true,
-            shape = OptikShape.md
-        )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(modifier = Modifier.weight(1f)) {
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { onLessonMenuChanged(true) },
-                    shape = OptikShape.md
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text("Ders", fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(selectedLesson?.let(lessonName) ?: "Tümü", fontSize = OptikTextSize.micro)
-                    }
-                }
-                DropdownMenu(
-                    expanded = lessonMenuOpen,
-                    onDismissRequest = { onLessonMenuChanged(false) }
-                ) {
-                    DropdownMenuItem(text = { Text("Tümü") }, onClick = { onLessonSelected(null) })
-                    lessonPrefixes.forEach { prefix ->
-                        DropdownMenuItem(
-                            text = { Text(lessonName(prefix)) },
-                            onClick = { onLessonSelected(prefix) }
-                        )
-                    }
-                }
-            }
-            OutlinedTextField(
+            ProductTextField(
                 modifier = Modifier.weight(1f),
                 value = bookletCode,
                 onValueChange = onBookletChanged,
                 label = { Text("Kitapçık") },
-                singleLine = true,
-                shape = OptikShape.md
+                singleLine = true
             )
         }
-        OutlinedButton(
-            modifier = Modifier.fillMaxWidth(),
-            enabled = pdfEnabled,
-            onClick = onPdf,
-            shape = OptikShape.md
-        ) {
-            Text("Öğrenci PDF Raporu")
-        }
-        if (status.isNotBlank()) {
-            Text(
-                status,
-                fontSize = OptikTextSize.micro,
-                color = if (
-                    status.startsWith("Kaydedilemedi") ||
-                    status.startsWith("Silinemedi") ||
-                    status.startsWith("PDF hazırlanamadı") ||
-                    status.startsWith("PDF kaydedilemedi") ||
-                    status.startsWith("Cevap düzeltilemedi") ||
-                    status.startsWith("Orijinal cevaba dönülemedi")
-                ) MaterialTheme.colorScheme.error else OptikTheme.result.correct
-            )
-        }
-        OutlinedButton(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onDelete,
-            shape = OptikShape.md
-        ) {
-            Text("Kağıdı Sınavdan Sil", color = MaterialTheme.colorScheme.error)
-        }
-    }
-}
-
-/** Takes the teacher straight to the marks the camera could not decide. */
-@Composable
-private fun ReviewQuestionsCard(count: Int, onlyReview: Boolean, onToggle: () -> Unit) {
-    val warning = OptikTheme.status.warning
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clickable(onClick = onToggle),
-        shape = OptikShape.md,
-        color = warning.container,
-        contentColor = warning.content
-    ) {
-        Text(
-            if (onlyReview) "Kontrol gereken $count soru gösteriliyor · tümünü göster"
-            else "! $count soru kontrol gerektiriyor · yalnız bunları göster",
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-            fontSize = OptikTextSize.small,
-            fontWeight = FontWeight.SemiBold
-        )
+        ProductPrimaryButton("Kaydet", onSave, Modifier.fillMaxWidth())
     }
 }
 
 @Composable
 private fun QuestionAnswerRow(
     answer: RecordedAnswer,
+    shape: Shape,
     lessonName: String?,
     evaluation: QuestionEvaluation?,
     manuallyEdited: Boolean,
@@ -675,75 +624,80 @@ private fun QuestionAnswerRow(
     val choices = answer.choiceScores.keys.toList().ifEmpty {
         listOfNotNull(answer.selectedChoice, evaluation?.expectedChoice).distinct()
     }
-    val stateColor = when (evaluation?.state) {
-        QuestionEvaluationState.CORRECT -> OptikTheme.result.correct
-        QuestionEvaluationState.WRONG -> OptikTheme.result.wrong
-        QuestionEvaluationState.BLANK -> MaterialTheme.colorScheme.onSurfaceVariant
-        QuestionEvaluationState.DOUBLE_MARK,
-        QuestionEvaluationState.SUSPICIOUS -> OptikTheme.result.warning
-        QuestionEvaluationState.NO_KEY,
-        null -> when (answer.state) {
-            RecordedAnswerState.MARKED -> MaterialTheme.colorScheme.primary
-            RecordedAnswerState.BLANK -> MaterialTheme.colorScheme.onSurfaceVariant
-            RecordedAnswerState.DOUBLE_MARK,
-            RecordedAnswerState.SUSPICIOUS -> OptikTheme.result.warning
-        }
-    }
-
-    if (lessonName != null) {
-        Text(
-            lessonName,
-            modifier = Modifier.padding(start = 18.dp, top = 8.dp),
-            fontSize = OptikTextSize.small,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            modifier = Modifier.size(width = 36.dp, height = 40.dp),
-            text = "${questionDisplayNumber(answer.questionId)})",
-            color = stateColor,
-            fontWeight = FontWeight.Bold,
-            fontSize = OptikTextSize.title,
-            textAlign = TextAlign.Center
-        )
-        choices.forEach { choice ->
-            ChoiceBubble(
-                choice = choice,
-                selected = answer.selectedChoice == choice,
-                expected = evaluation?.expectedChoice?.split('|')?.contains(choice) == true,
-                evaluationState = evaluation?.state,
-                onClick = { onChoiceClick(choice) }
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        if (manuallyEdited) {
-            TextButton(
-                onClick = onRestoreOriginal,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-            ) {
+    val mark = bubbleMark(answer, evaluation)
+    ProductPanel(modifier = Modifier.fillMaxWidth().padding(horizontal = OptikSpacing.page), shape = shape) {
+        Column(modifier = Modifier.padding(start = 14.dp, end = OptikSpacing.sm, top = 6.dp, bottom = 6.dp)) {
+            if (lessonName != null) {
                 Text(
-                    "Orijinale dön",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = OptikTextSize.micro,
-                    fontWeight = FontWeight.SemiBold
+                    lessonName,
+                    modifier = Modifier.padding(top = OptikSpacing.xs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        } else {
-            Text(
-                questionStateLabel(answer, evaluation),
-                style = MaterialTheme.typography.labelSmall,
-                color = stateColor
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    modifier = Modifier.width(32.dp),
+                    text = questionDisplayNumber(answer.questionId),
+                    style = numeralStyle(OptikTextSize.title)
+                )
+                choices.forEach { choice ->
+                    ChoiceBubble(
+                        choice = choice,
+                        selected = answer.selectedChoice == choice,
+                        expected = evaluation?.expectedChoice?.split('|')?.contains(choice) == true,
+                        evaluationState = evaluation?.state,
+                        onClick = { onChoiceClick(choice) }
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                QuestionStateIcon(mark, questionStateLabel(answer, evaluation))
+                if (manuallyEdited) {
+                    IconButton(onClick = onRestoreOriginal, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Undo,
+                            contentDescription = "Kağıttan okunan cevaba dön",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.width(6.dp))
+                }
+            }
         }
     }
 }
 
+@Composable
+private fun QuestionStateIcon(mark: BubbleMark, label: String) {
+    val icon = when (mark) {
+        BubbleMark.CORRECT -> Icons.Rounded.Check
+        BubbleMark.WRONG -> Icons.Rounded.Close
+        BubbleMark.REVIEW -> Icons.Rounded.PriorityHigh
+        BubbleMark.EMPTY, BubbleMark.READ -> null
+    }
+    if (icon == null) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    } else {
+        Icon(
+            icon,
+            contentDescription = label,
+            modifier = Modifier.size(22.dp),
+            tint = when (mark) {
+                BubbleMark.CORRECT -> OptikTheme.result.correct
+                BubbleMark.WRONG -> OptikTheme.result.wrong
+                else -> OptikTheme.result.warning
+            }
+        )
+    }
+}
+
+/** Formdaki şık baloncuğu: seçilen dolu, doğru şık kalın halkalı. */
 @Composable
 private fun ChoiceBubble(
     choice: String,
@@ -752,55 +706,50 @@ private fun ChoiceBubble(
     evaluationState: QuestionEvaluationState?,
     onClick: () -> Unit
 ) {
-    val background = when {
-        selected && evaluationState == QuestionEvaluationState.CORRECT -> OptikTheme.result.correct
-        selected && evaluationState == QuestionEvaluationState.WRONG -> OptikTheme.result.wrong
-        selected && evaluationState == QuestionEvaluationState.SUSPICIOUS -> OptikTheme.result.warning
-        selected && evaluationState == null -> MaterialTheme.colorScheme.primaryContainer
-        else -> Color.Transparent
+    val result = OptikTheme.result
+    val scheme = MaterialTheme.colorScheme
+    val fill = when (evaluationState) {
+        QuestionEvaluationState.CORRECT -> result.correct
+        QuestionEvaluationState.WRONG -> result.wrong
+        QuestionEvaluationState.SUSPICIOUS -> result.warning
+        else -> scheme.primary
     }
-    val borderColor = when {
-        expected && !(selected && evaluationState == QuestionEvaluationState.CORRECT) -> OptikTheme.result.correct
-        selected && evaluationState == QuestionEvaluationState.WRONG -> OptikTheme.result.wrong
-        else -> MaterialTheme.colorScheme.outline
+    val onFill = when (evaluationState) {
+        QuestionEvaluationState.CORRECT,
+        QuestionEvaluationState.WRONG,
+        QuestionEvaluationState.SUSPICIOUS -> result.onFill
+        else -> scheme.onPrimary
     }
-    val textColor = when {
-        selected && (evaluationState == QuestionEvaluationState.CORRECT ||
-            evaluationState == QuestionEvaluationState.WRONG ||
-            evaluationState == QuestionEvaluationState.SUSPICIOUS) -> OptikTheme.result.onFill
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    Surface(
-        modifier = Modifier.size(40.dp).clickable(onClick = onClick),
-        shape = CircleShape,
-        color = background,
-        border = BorderStroke(if (expected) 2.dp else 1.dp, borderColor)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(choice, color = textColor, fontSize = OptikTextSize.bodyLarge)
-        }
-    }
+    AnswerBubble(
+        choice = choice,
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier.semantics { if (expected) stateDescription = "doğru şık" },
+        fill = fill,
+        onFill = onFill,
+        ring = if (expected) result.correct else null
+    )
 }
 
+/** Cevap düzeltilirken değişen toplamlar. */
 @Composable
 private fun StudentResultSummaryBar(metrics: ExamPaperMetrics?) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp
-    ) {
+    Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.navigationBarsPadding().fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(OptikSpacing.lg),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("D ${metrics?.correct ?: 0}", color = OptikTheme.result.correct, fontSize = OptikTextSize.body, fontWeight = FontWeight.SemiBold)
-            Text("Y ${metrics?.wrong ?: 0}", color = OptikTheme.result.wrong, fontSize = OptikTextSize.body, fontWeight = FontWeight.SemiBold)
-            Text("B ${metrics?.blank ?: 0}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = OptikTextSize.body)
+            val counts = MaterialTheme.typography.titleSmall
+            Text("${metrics?.correct ?: 0} doğru", color = OptikTheme.result.correct, style = counts)
+            Text("${metrics?.wrong ?: 0} yanlış", color = OptikTheme.result.wrong, style = counts)
+            Text("${metrics?.blank ?: 0} boş", color = MaterialTheme.colorScheme.onSurfaceVariant, style = counts)
             Text(
-                "N ${metrics?.let { formatNet(it.net) } ?: "—"}",
-                color = OptikTheme.result.correct,
-                fontWeight = FontWeight.Bold,
-                fontSize = OptikTextSize.body
+                "${metrics?.let { formatNet(it.net) } ?: "–"} net",
+                modifier = Modifier.weight(1f),
+                style = numeralStyle(OptikTextSize.title),
+                textAlign = TextAlign.End,
+                maxLines = 1
             )
         }
     }

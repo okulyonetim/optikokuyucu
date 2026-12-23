@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,16 +13,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,8 +35,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import com.okulyonetim.optikokuyucu.R
@@ -48,6 +53,7 @@ import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateResolver
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
 import kotlin.math.roundToInt
@@ -109,113 +115,133 @@ internal fun ExamOutcomesTab(workspace: ExamWorkspace, onChanged: () -> Unit) {
         }
     }
 
+    val exportPdf: () -> Unit = {
+        runCatching {
+            OutcomeReportPdfExporter.export(
+                report = workspace.report,
+                className = className,
+                results = results,
+                typeface = ResourcesCompat.getFont(context, R.font.noto_sans)
+            )
+        }.onSuccess { bytes ->
+            pendingPdf = bytes
+            pdfLauncher.launch(outcomeFileName(workspace.exam.name, className))
+        }.onFailure { feedback.error("PDF hazırlanamadı: ${it.message ?: it.javaClass.simpleName}") }
+    }
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = OptikSpacing.page, top = OptikSpacing.lg, end = OptikSpacing.page, bottom = OptikSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)
     ) {
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(modifier = Modifier.weight(1f), onClick = { editing = true }, shape = OptikShape.md) {
-                    Text(if (workspace.outcomes.isEmpty) "Kazanımları Gir" else "Kazanımları Düzenle")
-                }
-                if (results.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = {
-                            runCatching {
-                                OutcomeReportPdfExporter.export(
-                                    report = workspace.report,
-                                    className = className,
-                                    results = results,
-                                    typeface = ResourcesCompat.getFont(context, R.font.noto_sans)
-                                )
-                            }.onSuccess { bytes ->
-                                pendingPdf = bytes
-                                pdfLauncher.launch(outcomeFileName(workspace.exam.name, className))
-                            }.onFailure { feedback.error("PDF hazırlanamadı: ${it.message ?: it.javaClass.simpleName}") }
-                        },
-                        shape = OptikShape.md
-                    ) { Text("PDF") }
-                }
-            }
-        }
-        if (classes.size > 1) {
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item { ProductFilterPill("Tümü", selected = className == null) { className = null } }
-                    items(classes, key = { it }) { name ->
-                        ProductFilterPill(name, selected = className == name) { className = name }
-                    }
-                }
-            }
-        }
-        if (bookletsWithoutOutcomes.isNotEmpty()) {
-            item {
-                ProductEmptyState(
-                    title = "${bookletsWithoutOutcomes.joinToString(", ")} kitapçığı rapora girmiyor",
-                    body = "Soruların sırası kitapçıklarda farklı olduğu için her kitapçığın kazanımları ayrı girilir."
-                )
-            }
-        }
         if (results.isEmpty()) {
             item {
                 ProductEmptyState(
-                    title = if (workspace.outcomes.isEmpty) "Kazanım girilmedi" else "Hesaplanacak sonuç yok",
+                    title = if (workspace.outcomes.isEmpty) "Hangi kazanımlar eksik kaldı?" else "Hesaplanacak sonuç yok",
                     body = if (workspace.outcomes.isEmpty) {
-                        "Her sorunun kazanımını girin; sınıfın hangi kazanımlarda eksik kaldığı burada listelenir."
+                        "Her sorunun kazanımını yaz; sınıfın nerede zorlandığı burada sıralansın."
                     } else {
                         "Cevap anahtarı girilip kağıtlar okundukça kazanım sonuçları burada görünür."
+                    },
+                    action = {
+                        ProductPrimaryButton(
+                            if (workspace.outcomes.isEmpty) "Kazanımları gir" else "Kazanımları düzenle",
+                            onClick = { editing = true }
+                        )
                     }
                 )
             }
         } else {
             item {
-                Text(
-                    when (val missing = results.count { it.isMissing }) {
-                        0 -> "Eksik kazanım yok · ${results.size} kazanım"
-                        else -> "$missing eksik kazanım · ${results.size} kazanım"
-                    },
-                    fontSize = OptikTextSize.title,
-                    fontWeight = FontWeight.Bold
-                )
+                Column(
+                    modifier = Modifier.padding(bottom = OptikSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+                        ProductSecondaryButton(onClick = { editing = true }, modifier = Modifier.weight(1f)) {
+                            Text("Kazanımları düzenle", style = MaterialTheme.typography.labelLarge)
+                        }
+                        ProductSecondaryButton(onClick = exportPdf) {
+                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(20.dp))
+                            Text("PDF", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    if (classes.size > 1) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+                            item { ProductFilterPill("Tümü", selected = className == null) { className = null } }
+                            items(classes, key = { it }) { name ->
+                                ProductFilterPill(name, selected = className == name) { className = name }
+                            }
+                        }
+                    }
+                    if (bookletsWithoutOutcomes.isNotEmpty()) {
+                        ProductNotice(
+                            "${bookletsWithoutOutcomes.joinToString(", ")} kitapçığı rapora girmiyor. Soru sırası farklı olduğu için " +
+                                "her kitapçığın kazanımları ayrı girilir.",
+                            tone = ProductBadgeTone.ORANGE
+                        )
+                    }
+                    val missing = results.count { it.isMissing }
+                    ProductSectionTitle(
+                        if (missing == 0) "${results.size} kazanımın hiçbiri eksik değil" else "${results.size} kazanımdan $missing tanesi eksik"
+                    )
+                }
             }
-            items(results, key = { "${it.lessonId}|${it.outcome}" }) { result ->
-                OutcomeCard(result, result.lessonId?.let(workspace.report::lessonName))
+            itemsIndexed(results, key = { _, result -> "${result.lessonId}|${result.outcome}" }) { index, result ->
+                OutcomeRow(result, result.lessonId?.let(workspace.report::lessonName), OptikShape.segment(index, results.size))
             }
         }
-        item { Spacer(Modifier.height(12.dp)) }
     }
 }
 
 @Composable
-private fun OutcomeCard(result: OutcomeResult, lessonName: String?) {
+private fun OutcomeRow(result: OutcomeResult, lessonName: String?, shape: Shape) {
     val color = if (result.isMissing) OptikTheme.result.wrong else OptikTheme.result.correct
-    ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
+    ProductPanel(modifier = Modifier.fillMaxWidth(), shape = shape) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = OptikSpacing.lg, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                Text(result.outcome, modifier = Modifier.weight(1f), fontSize = OptikTextSize.small, fontWeight = FontWeight.SemiBold)
-                Text("%${(result.rate * 100).roundToInt()}", fontSize = OptikTextSize.title, fontWeight = FontWeight.Bold, color = color)
+            Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md), verticalAlignment = Alignment.Top) {
+                Text(result.outcome, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text("%${(result.rate * 100).roundToInt()}", style = numeralStyle(OptikTextSize.titleLarge), color = color)
             }
             LinearProgressIndicator(
                 progress = { result.rate.toFloat() },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(6.dp),
                 color = color,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                trackColor = quietFill(),
+                strokeCap = StrokeCap.Round,
+                gapSize = 0.dp,
+                drawStopIndicator = {}
             )
-            Text(
-                listOfNotNull(
-                    lessonName,
-                    "Soru ${result.questions.joinToString(", ")}",
-                    "${result.answered} cevabın ${result.correct} tanesi doğru",
-                    "eksik".takeIf { result.isMissing }
-                ).joinToString(" · "),
-                fontSize = OptikTextSize.micro,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md)) {
+                Text(
+                    listOfNotNull(lessonName, "soru ${questionRanges(result.questions)}").joinToString(", ")
+                        .replaceFirstChar { it.titlecase(TurkishText.LOCALE) },
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "${if (result.isMissing) "Eksik, " else ""}${result.correct} / ${result.answered} doğru",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (result.isMissing) color else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
+}
+
+/** "1, 2, 3, 7" yerine "1–3, 7". Sayı olmayan numaralar olduğu gibi kalır. */
+internal fun questionRanges(questions: List<String>): String {
+    val numbers = questions.map { it.toIntOrNull() ?: return questions.joinToString(", ") }.distinct().sorted()
+    val ranges = mutableListOf<IntRange>()
+    numbers.forEach { number ->
+        val last = ranges.lastOrNull()
+        if (last != null && last.last == number - 1) ranges[ranges.lastIndex] = last.first..number else ranges += number..number
+    }
+    return ranges.joinToString(", ") { if (it.first == it.last) "${it.first}" else "${it.first}–${it.last}" }
 }
 
 private data class OutcomeLesson(val id: String?, val name: String, val questionIds: List<String>)
@@ -254,8 +280,8 @@ private fun ExamOutcomeEditor(workspace: ExamWorkspace, onClose: () -> Unit, onS
 
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = OptikSpacing.page, vertical = OptikSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
         ) {
             Text(
                 "Her satır bir sorudur: “3) Üslü ifadeler”. Birden fazla soru için “4-6) Kareköklü ifadeler” yazabilir, " +
@@ -271,13 +297,13 @@ private fun ExamOutcomeEditor(workspace: ExamWorkspace, onClose: () -> Unit, onS
                 }
             }
             lessons.forEach { lesson ->
-                OutlinedTextField(
+                ProductTextField(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 420.dp),
                     value = texts.getValue(booklet).getValue(lesson.id),
                     onValueChange = { value ->
                         texts = texts + (booklet to (texts.getValue(booklet) + (lesson.id to value)))
                     },
-                    label = { Text("${lesson.name} · ${lesson.questionIds.size} soru") },
+                    label = { Text("${lesson.name}, ${lesson.questionIds.size} soru") },
                     textStyle = MaterialTheme.typography.bodyMedium,
                     shape = OptikShape.md
                 )
@@ -288,7 +314,7 @@ private fun ExamOutcomeEditor(workspace: ExamWorkspace, onClose: () -> Unit, onS
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(modifier = Modifier.weight(1f), onClick = onClose, shape = OptikShape.md) { Text("Vazgeç") }
+            ProductSecondaryButton(modifier = Modifier.weight(1f), onClick = onClose, shape = OptikShape.md) { Text("Vazgeç") }
             Button(
                 modifier = Modifier.weight(1f),
                 enabled = lessons.isNotEmpty(),

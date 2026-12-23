@@ -5,9 +5,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,13 +28,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import kotlinx.coroutines.delay
+import com.okulyonetim.optikokuyucu.ui.theme.OptikDarkExtendedColors
+import com.okulyonetim.optikokuyucu.ui.theme.OptikLightExtendedColors
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
+import kotlinx.coroutines.delay
 
 enum class AppFeedbackTone {
     SUCCESS,
@@ -86,23 +96,13 @@ fun AppFeedbackProvider(content: @Composable () -> Unit) {
 
 @Composable
 private fun AppFeedbackPopup(message: AppFeedbackMessage) {
-    val result = OptikTheme.result
-    val container = when (message.tone) {
-        AppFeedbackTone.SUCCESS -> result.correct
-        AppFeedbackTone.INFO -> MaterialTheme.colorScheme.primary
-        AppFeedbackTone.WARNING -> result.warning
-        AppFeedbackTone.ERROR -> MaterialTheme.colorScheme.error
-    }
-    val content = when (message.tone) {
-        AppFeedbackTone.SUCCESS, AppFeedbackTone.WARNING -> result.onFill
-        AppFeedbackTone.INFO -> MaterialTheme.colorScheme.onPrimary
-        AppFeedbackTone.ERROR -> MaterialTheme.colorScheme.onError
-    }
-    val symbol = when (message.tone) {
-        AppFeedbackTone.SUCCESS -> "✓"
-        AppFeedbackTone.INFO -> "i"
-        AppFeedbackTone.WARNING -> "!"
-        AppFeedbackTone.ERROR -> "×"
+    // Koyu şerit her iki temada da sayfadan ayrılır; tonu yalnız simge taşır.
+    val colors = if (OptikTheme.isDark) OptikLightExtendedColors.result else OptikDarkExtendedColors.result
+    val (icon, tint) = when (message.tone) {
+        AppFeedbackTone.SUCCESS -> Icons.Rounded.CheckCircle to colors.correct
+        AppFeedbackTone.INFO -> Icons.Rounded.Info to colors.info
+        AppFeedbackTone.WARNING -> Icons.Rounded.ErrorOutline to colors.warning
+        AppFeedbackTone.ERROR -> Icons.Rounded.Cancel to colors.wrong
     }
 
     Box(
@@ -114,18 +114,19 @@ private fun AppFeedbackPopup(message: AppFeedbackMessage) {
         Surface(
             modifier = Modifier
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            shape = OptikShape.lg,
-            color = container,
-            contentColor = content,
-            shadowElevation = 10.dp
+                .padding(horizontal = OptikSpacing.page, vertical = OptikSpacing.sm)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            shape = OptikShape.md,
+            color = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            shadowElevation = 8.dp
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(horizontal = OptikSpacing.lg, vertical = OptikSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(symbol, fontWeight = FontWeight.Bold)
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                 Text(message.text, style = MaterialTheme.typography.bodyMedium)
             }
         }

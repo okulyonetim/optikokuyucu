@@ -2,6 +2,7 @@ package com.okulyonetim.optikokuyucu.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -10,18 +11,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.FitScreen
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,7 +47,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerAlignmentGuideMatch
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerComponentGeometry
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerConflicts
@@ -71,7 +73,7 @@ import com.okulyonetim.optikokuyucu.omr.template.TemplatePoint
 import com.okulyonetim.optikokuyucu.omr.template.TemplateRect
 import com.okulyonetim.optikokuyucu.ui.theme.OptikOverlay
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -116,13 +118,13 @@ internal fun InteractivePaperWorkspace(
     val currentOnSelectionChange by rememberUpdatedState(onSelectionChange)
     val currentOnDocumentChange by rememberUpdatedState(onDocumentChange)
     val currentOnDirectDragActiveChange by rememberUpdatedState(onDirectDragActiveChange)
-    val selectionColor = MaterialTheme.colorScheme.tertiary
-    val safeFill = MaterialTheme.colorScheme.primary.copy(alpha = 0.035f)
-    val safeStroke = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-    val exclusionFill = MaterialTheme.colorScheme.error.copy(alpha = 0.06f)
-    val exclusionStroke = MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
-    val guideColor = MaterialTheme.colorScheme.secondary
-    // The paper is white in both themes, so the highlight must not follow the dark theme.
+    // The paper is white in both themes, so nothing drawn on it may follow the dark theme.
+    val selectionColor = OptikOverlay.selection
+    val safeFill = OptikOverlay.guide.copy(alpha = 0.03f)
+    val safeStroke = OptikOverlay.guide.copy(alpha = 0.55f)
+    val exclusionFill = OptikOverlay.wrong.copy(alpha = 0.06f)
+    val exclusionStroke = OptikOverlay.wrong.copy(alpha = 0.55f)
+    val guideColor = OptikOverlay.guide
     val conflictColor = OptikOverlay.wrong
     val density = LocalDensity.current
 
@@ -219,114 +221,33 @@ internal fun InteractivePaperWorkspace(
     } else null
     val zoomPercent = hundredZoom?.let { (zoom / it * 100.0).roundToInt() } ?: (zoom * 100f).roundToInt()
 
-    ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
+    ProductPanel(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.fillMaxWidth().padding(OptikSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        "${document.formSpec.paperSize.displayName} · $physical",
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    Text(
-                        if (displayMode == StructuredPaperDisplayMode.EDIT) {
-                            "Kareler 2,5 mm · hareket 1 mm adımlarla"
-                        } else {
-                            "Baskı önizlemesi · düzenleme işaretleri gizli"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                ProductStatusBadge(document.formSpec.orientation.displayName.uppercase(), ProductBadgeTone.NEUTRAL)
-            }
-
-            if (compileIssue != null) {
-                Text(
-                    "⚠ Sayfa dışına taşan bir OMR alanı var. Konumunu veya boyutunu düzeltin.",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ProductSegmentedChoice(
+                    options = listOf(StructuredPaperDisplayMode.EDIT to "Düzenle", StructuredPaperDisplayMode.PREVIEW to "Önizle"),
+                    selected = displayMode,
+                    onSelect = ::switchMode,
+                    modifier = Modifier.weight(1f)
                 )
+                ProductBarAction(Icons.AutoMirrored.Rounded.Undo, "Geri al", enabled = editorChromeVisible && canUndo, onClick = onUndo)
+                ProductBarAction(Icons.AutoMirrored.Rounded.Redo, "Yinele", enabled = editorChromeVisible && canRedo, onClick = onRedo)
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ProductFilterPill(
-                    label = "Düzenle",
-                    selected = displayMode == StructuredPaperDisplayMode.EDIT,
-                    onClick = { switchMode(StructuredPaperDisplayMode.EDIT) }
-                )
-                ProductFilterPill(
-                    label = "Önizle",
-                    selected = displayMode == StructuredPaperDisplayMode.PREVIEW,
-                    onClick = { switchMode(StructuredPaperDisplayMode.PREVIEW) }
-                )
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { setZoom(zoom / 1.25) }) { Text("−") }
-                Text("$zoomPercent%", style = MaterialTheme.typography.labelMedium)
-                TextButton(onClick = { setZoom(zoom * 1.25) }) { Text("+") }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ProductFilterPill(
-                    label = "Sığdır",
-                    selected = false,
-                    onClick = {
-                        zoom = DesignerMobileViewport.FIT_ZOOM.toFloat()
-                        pan = Offset.Zero
-                    }
-                )
-                if (hundredZoom != null) {
-                    ProductFilterPill(
-                        label = "100%",
-                        selected = false,
-                        onClick = {
-                            hundredZoom.let(::setZoom)
-                            pan = clampPanFor(zoom, Offset.Zero)
-                        }
-                    )
-                }
-                if (displayMode == StructuredPaperDisplayMode.EDIT) {
-                    ProductFilterPill(
-                        label = if (panMode) "Gezdir ✓" else "Gezdir",
-                        selected = panMode,
-                        onClick = {
-                            panMode = !panMode
-                            activeGuides = DesignerAlignmentGuideMatch()
-                            currentOnDirectDragActiveChange(false)
-                        }
-                    )
-                }
-            }
-
             if (editorChromeVisible) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ProductFilterPill(
-                        label = if (multiSelect) "Çoklu Seç ✓" else "Çoklu Seç",
-                        selected = multiSelect,
-                        onClick = { onMultiSelectChange(!multiSelect) }
-                    )
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onUndo, enabled = canUndo) { Text("↶ Geri Al") }
-                    TextButton(onClick = onRedo, enabled = canRedo) { Text("↷ Yinele") }
+                Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+                    ProductFilterPill("Çoklu seç", selected = multiSelect, multiple = true) { onMultiSelectChange(!multiSelect) }
+                    ProductFilterPill("Sayfayı gezdir", selected = panMode, multiple = true) {
+                        panMode = !panMode
+                        activeGuides = DesignerAlignmentGuideMatch()
+                        currentOnDirectDragActiveChange(false)
+                    }
                 }
+            }
+            if (compileIssue != null) {
+                ProductNotice("Bir işaret alanı sayfanın dışına taşıyor. Yerini veya boyutunu değiştir.", tone = ProductBadgeTone.RED)
             }
 
             Box(
@@ -610,26 +531,45 @@ internal fun InteractivePaperWorkspace(
                 }
             }
 
-            if (editorChromeVisible) conflicts.take(MAX_SHOWN_CONFLICTS).forEach { conflict ->
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "! ${conflict.message}",
-                    color = if (conflict.blocking) MaterialTheme.colorScheme.error else OptikTheme.status.warning.content,
-                    style = MaterialTheme.typography.bodySmall
+                    "${document.formSpec.paperSize.displayName}, $physical",
+                    modifier = Modifier.weight(1f).padding(start = OptikSpacing.xs),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                ProductBarAction(Icons.Rounded.FitScreen, "Sayfayı sığdır") {
+                    zoom = DesignerMobileViewport.FIT_ZOOM.toFloat()
+                    pan = Offset.Zero
+                }
+                ProductBarAction(Icons.Rounded.Remove, "Uzaklaştır") { setZoom(zoom / 1.25) }
+                Text(
+                    "%$zoomPercent",
+                    modifier = Modifier
+                        .clip(OptikShape.xs)
+                        .clickable(enabled = hundredZoom != null, onClickLabel = "Gerçek boyut") {
+                            hundredZoom?.let(::setZoom)
+                            pan = clampPanFor(zoom, Offset.Zero)
+                        }
+                        .padding(vertical = OptikSpacing.sm),
+                    style = MaterialTheme.typography.labelMedium
+                )
+                ProductBarAction(Icons.Rounded.Add, "Yakınlaştır") { setZoom(zoom * 1.25) }
+            }
+
+            if (editorChromeVisible) conflicts.take(MAX_SHOWN_CONFLICTS).forEach { conflict ->
+                ProductNotice(conflict.message, tone = if (conflict.blocking) ProductBadgeTone.RED else ProductBadgeTone.ORANGE)
             }
 
             Text(
                 when {
-                    displayMode == StructuredPaperDisplayMode.PREVIEW ->
-                        "Önizleme: baskı görünümü. Yakınlaştırıp sayfayı gezdirebilirsiniz."
-                    panMode ->
-                        "Gezdir: tek parmakla kaydırın, iki parmakla yakınlaştırın."
-                    multiSelect ->
-                        "Çoklu seçim: öğelere dokunarak seçin veya bırakın; birini sürükleyince seçilenlerin hepsi taşınır."
-                    else ->
-                        "Düzenle: öğeyi sürükleyin; boş tuvalden sürükleyerek yakın görünümde sayfayı gezdirin."
+                    displayMode == StructuredPaperDisplayMode.PREVIEW -> "Formun basılacağı hâli."
+                    panMode -> "Tek parmakla kaydır, iki parmakla yakınlaştır."
+                    multiSelect -> "Öğelere dokunarak seç; birini sürükleyince hepsi taşınır."
+                    else -> "Taşımak için öğeyi sürükle. Kareler 2,5 mm."
                 },
-                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = OptikSpacing.xs),
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -665,60 +605,48 @@ internal fun PrecisionGeometryCard(
     val height = parsePrecisionMillimetres(heightText)
     val valid = !locked && x != null && y != null && width != null && height != null && x >= 0.0 && y >= 0.0 && width > 0.0 && height > 0.0
 
-    ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text("Hassas Konum ve Boyut · mm", style = MaterialTheme.typography.labelLarge)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                PrecisionField("X", xText, { xText = it }, !locked, Modifier.weight(1f))
-                PrecisionField("Y", yText, { yText = it }, !locked, Modifier.weight(1f))
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                PrecisionField("Genişlik", widthText, { widthText = it }, !locked && canResizeWidth, Modifier.weight(1f))
-                PrecisionField("Yükseklik", heightText, { heightText = it }, !locked && canResizeHeight, Modifier.weight(1f))
-            }
-            if (component != null && (!canResizeWidth || !canResizeHeight)) {
-                Text(
-                    "OMR alanında eksen dışı boyut standart baloncuk geometrisinden türetilir.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (locked) {
-                Text(
-                    "Kilitli görsel öğe hassas düzenlenemez.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-            FilledTonalButton(
-                modifier = Modifier.fillMaxWidth(),
-                enabled = valid,
-                onClick = {
-                    val updated = when (selection.kind) {
-                        DesignerItemKind.COMPONENT -> DesignerMobilePrecision.setComponentFrameMm(
-                            document,
-                            selection.id,
-                            x!!,
-                            y!!,
-                            width!!,
-                            height!!
-                        )
-                        DesignerItemKind.VISUAL -> DesignerMobilePrecision.setVisualFrameMm(
-                            document,
-                            selection.id,
-                            x!!,
-                            y!!,
-                            width!!,
-                            height!!
-                        )
-                    }
-                    onDocumentChange(updated)
-                }
-            ) { Text("Uygula") }
+    ProductSettingsSection("Kesin konum ve boyut", "Milimetre olarak") {
+        Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+            PrecisionField("Soldan", xText, { xText = it }, !locked, Modifier.weight(1f))
+            PrecisionField("Üstten", yText, { yText = it }, !locked, Modifier.weight(1f))
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+            PrecisionField("Genişlik", widthText, { widthText = it }, !locked && canResizeWidth, Modifier.weight(1f))
+            PrecisionField("Yükseklik", heightText, { heightText = it }, !locked && canResizeHeight, Modifier.weight(1f))
+        }
+        if (component != null && (!canResizeWidth || !canResizeHeight)) {
+            Text(
+                "Baloncukların boyu sabit olduğu için bu alanın yalnız bir ölçüsü değişir.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (locked) ProductNotice("Bu öğe kilitli; konumu değiştirilemez.")
+        ProductSecondaryButton(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = valid,
+            onClick = {
+                val updated = when (selection.kind) {
+                    DesignerItemKind.COMPONENT -> DesignerMobilePrecision.setComponentFrameMm(
+                        document,
+                        selection.id,
+                        x!!,
+                        y!!,
+                        width!!,
+                        height!!
+                    )
+                    DesignerItemKind.VISUAL -> DesignerMobilePrecision.setVisualFrameMm(
+                        document,
+                        selection.id,
+                        x!!,
+                        y!!,
+                        width!!,
+                        height!!
+                    )
+                }
+                onDocumentChange(updated)
+            }
+        ) { Text("Uygula", style = MaterialTheme.typography.labelLarge) }
     }
 }
 
@@ -730,7 +658,7 @@ private fun PrecisionField(
     enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    OutlinedTextField(
+    ProductTextField(
         value = value,
         onValueChange = { input ->
             if (input.length <= 10 && input.all { it.isDigit() || it == '.' || it == ',' || it == '-' }) {

@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -101,8 +99,7 @@ fun ScanSessionScreen(onBack: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize()) {
         ProductTopBar(
             title = "Sonuçlar",
-            actionText = "↻",
-            onActionClick = ::refresh
+            actions = { ProductBarAction(Icons.Rounded.Refresh, "Yenile", onClick = ::refresh) }
         )
 
         if (loadedExams == null) {
@@ -168,7 +165,7 @@ fun ScanSessionScreen(onBack: () -> Unit) {
                     }
 
                     item {
-                        OutlinedTextField(
+                        ProductTextField(
                             modifier = Modifier.fillMaxWidth(),
                             value = query,
                             onValueChange = { query = it },
@@ -197,7 +194,7 @@ fun ScanSessionScreen(onBack: () -> Unit) {
                     }
 
                     item {
-                        OutlinedButton(
+                        ProductSecondaryButton(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 pendingCsv = ExamReportCsvExporter.export(shownReport)
@@ -233,11 +230,7 @@ private fun ResultsEmptyState(onBack: () -> Unit) {
         modifier = Modifier.fillMaxSize().padding(18.dp),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = OptikShape.xl,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
+        ProductPanel(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -247,7 +240,7 @@ private fun ResultsEmptyState(onBack: () -> Unit) {
                     "Bir sınav oluşturup optik kağıtları okuttuğunuzda analizler burada otomatik oluşacak.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedButton(onClick = onBack, shape = OptikShape.md) {
+                ProductSecondaryButton(onClick = onBack, shape = OptikShape.md) {
                     Text("Anasayfaya Dön")
                 }
             }
@@ -257,10 +250,9 @@ private fun ResultsEmptyState(onBack: () -> Unit) {
 
 @Composable
 private fun ExamResultHeader(exam: Exam, report: ExamReport) {
-    Card(
+    ProductPanel(
         modifier = Modifier.fillMaxWidth(),
-        shape = OptikShape.xl,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        color = MaterialTheme.colorScheme.primaryContainer
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(exam.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -293,12 +285,7 @@ private fun ResultMetricGrid(report: ExamReport) {
 
 @Composable
 private fun ResultMetricCard(modifier: Modifier, label: String, value: String) {
-    Card(
-        modifier = modifier,
-        shape = OptikShape.lg,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
+    ProductPanel(modifier = modifier) {
         Column(Modifier.padding(horizontal = 9.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(value, fontSize = OptikTextSize.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
             Text(label, fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -313,11 +300,7 @@ private fun AnswerDistributionCard(report: ExamReport) {
     val blank = report.rows.sumOf { it.blank ?: 0 }
     val total = (correct + wrong + blank).coerceAtLeast(1)
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = OptikShape.lg,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
+    ProductPanel(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("Doğru / Yanlış / Boş", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             DistributionLine("Doğru", correct, total)
@@ -365,11 +348,7 @@ private fun ScoreDistributionCard(report: ExamReport) {
     )
     val maxCount = buckets.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = OptikShape.lg,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
+    ProductPanel(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("Puan Dağılımı", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             buckets.forEach { (label, count) ->
@@ -399,12 +378,7 @@ private fun ScoreDistributionCard(report: ExamReport) {
 
 @Composable
 private fun StudentResultCard(row: ExamReportRow) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable { },
-        shape = OptikShape.lg,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
+    ProductPanel(modifier = Modifier.fillMaxWidth().clickable { }) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -457,11 +431,7 @@ private fun StudentResultCard(row: ExamReportRow) {
 
 @Composable
 private fun ResultInfoCard(title: String, description: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = OptikShape.lg,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
+    ProductPanel(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

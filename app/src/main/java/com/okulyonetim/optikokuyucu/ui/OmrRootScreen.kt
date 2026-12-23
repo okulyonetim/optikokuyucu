@@ -1,22 +1,26 @@
 package com.okulyonetim.optikokuyucu.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,16 +29,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.okulyonetim.optikokuyucu.omr.diagnostics.OmrSelfTestResult
 import com.okulyonetim.optikokuyucu.settings.AppSettingsRepository
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import com.okulyonetim.optikokuyucu.settings.AppThemeMode
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 
 private enum class RootDestination {
     HOME,
@@ -139,6 +141,8 @@ fun OmrRootScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding()
                 ) {
                     AppPullToRefresh(
                         enabled = destination.supportsPullRefresh(),
@@ -160,6 +164,11 @@ fun OmrRootScreen(
                                         selectedExamId = examId
                                         selectedScanRecordId = null
                                         destination = RootDestination.EXAM_DETAIL
+                                    },
+                                    onScanExam = { examId ->
+                                        selectedExamId = examId
+                                        selectedScanRecordId = null
+                                        destination = RootDestination.EXAM_SCANNER
                                     }
                                 )
 
@@ -183,7 +192,8 @@ fun OmrRootScreen(
 
                                 RootDestination.ACTIVE_TEMPLATE -> ActiveTemplateScreen(
                                     onBack = { destination = formsReturnDestination },
-                                    onCreateForm = { openDesigner(RootDestination.ACTIVE_TEMPLATE) }
+                                    onCreateForm = { openDesigner(RootDestination.ACTIVE_TEMPLATE) },
+                                    rootTab = true
                                 )
 
                                 RootDestination.SETTINGS -> RootSettingsScreen()
@@ -195,167 +205,191 @@ fun OmrRootScreen(
                 }
             }
         } else {
-            AppPullToRefresh(
-                enabled = destination.supportsPullRefresh(),
-                onRefresh = { refreshGeneration++ }
-            ) {
-                key(destination, refreshGeneration) {
-                    when (destination) {
-                        RootDestination.NEW_EXAM -> NewExamScreen(
-                            onBack = { destination = RootDestination.EXAMS },
-                            onSaved = { examId ->
-                                selectedExamId = examId
-                                selectedScanRecordId = null
-                                destination = RootDestination.EXAM_DETAIL
-                            }
-                        )
+            Box(modifier = Modifier.fillMaxSize().then(destination.bottomInsets())) {
+                AppPullToRefresh(
+                    enabled = destination.supportsPullRefresh(),
+                    onRefresh = { refreshGeneration++ }
+                ) {
+                    key(destination, refreshGeneration) {
+                        when (destination) {
+                            RootDestination.NEW_EXAM -> NewExamScreen(
+                                onBack = { destination = RootDestination.EXAMS },
+                                onSaved = { examId ->
+                                    selectedExamId = examId
+                                    selectedScanRecordId = null
+                                    destination = RootDestination.EXAM_DETAIL
+                                }
+                            )
 
-                        RootDestination.EXAM_DETAIL -> {
-                            val examId = selectedExamId
-                            if (examId == null) {
-                                destination = RootDestination.EXAMS
-                            } else {
-                                ExamDetailScreen(
-                                    examId = examId,
-                                    onBack = {
-                                        selectedScanRecordId = null
-                                        destination = RootDestination.EXAMS
-                                    },
-                                    onScan = { destination = RootDestination.EXAM_SCANNER },
-                                    onOpenPaper = { scanRecordId ->
-                                        selectedScanRecordId = scanRecordId
-                                        destination = RootDestination.STUDENT_PAPER
-                                    },
-                                    onOpenReports = {
-                                        reportReturnDestination = RootDestination.EXAM_DETAIL
-                                        destination = RootDestination.REPORT_BUILDER
-                                    }
-                                )
+                            RootDestination.EXAM_DETAIL -> {
+                                val examId = selectedExamId
+                                if (examId == null) {
+                                    destination = RootDestination.EXAMS
+                                } else {
+                                    ExamDetailScreen(
+                                        examId = examId,
+                                        onBack = {
+                                            selectedScanRecordId = null
+                                            destination = RootDestination.EXAMS
+                                        },
+                                        onScan = { destination = RootDestination.EXAM_SCANNER },
+                                        onOpenPaper = { scanRecordId ->
+                                            selectedScanRecordId = scanRecordId
+                                            destination = RootDestination.STUDENT_PAPER
+                                        },
+                                        onOpenReports = {
+                                            reportReturnDestination = RootDestination.EXAM_DETAIL
+                                            destination = RootDestination.REPORT_BUILDER
+                                        }
+                                    )
+                                }
                             }
+
+                            RootDestination.EXAM_SCANNER -> {
+                                val examId = selectedExamId
+                                if (examId == null) {
+                                    destination = RootDestination.EXAMS
+                                } else {
+                                    ExamScannerScreen(
+                                        examId = examId,
+                                        openCvReady = openCvReady,
+                                        selfTest = selfTest,
+                                        onBack = { destination = RootDestination.EXAM_DETAIL },
+                                        onOpenGalleryBatch = { destination = RootDestination.EXAM_GALLERY_BATCH }
+                                    )
+                                }
+                            }
+
+                            RootDestination.EXAM_GALLERY_BATCH -> {
+                                val examId = selectedExamId
+                                if (examId == null) {
+                                    destination = RootDestination.EXAMS
+                                } else {
+                                    ExamGalleryBatchScreen(
+                                        examId = examId,
+                                        openCvReady = openCvReady,
+                                        onBack = { destination = RootDestination.EXAM_DETAIL }
+                                    )
+                                }
+                            }
+
+                            RootDestination.STUDENT_PAPER -> {
+                                val examId = selectedExamId
+                                val scanRecordId = selectedScanRecordId
+                                if (examId == null || scanRecordId == null) {
+                                    destination = RootDestination.EXAM_DETAIL
+                                } else {
+                                    StudentPaperDetailScreen(
+                                        examId = examId,
+                                        scanRecordId = scanRecordId,
+                                        onBack = { destination = RootDestination.EXAM_DETAIL }
+                                    )
+                                }
+                            }
+
+                            RootDestination.REPORT_BUILDER -> ReportBuilderScreen(
+                                initialExamId = selectedExamId,
+                                onBack = { destination = reportReturnDestination },
+                                onExamChanged = { selectedExamId = it },
+                                onShareParents = { examId ->
+                                    selectedExamId = examId
+                                    destination = RootDestination.PARENT_RESULT_SHARE
+                                }
+                            )
+
+                            RootDestination.PARENT_RESULT_SHARE -> {
+                                val examId = selectedExamId
+                                if (examId == null) {
+                                    destination = RootDestination.REPORT_BUILDER
+                                } else {
+                                    ParentResultShareScreen(
+                                        examId = examId,
+                                        onBack = { destination = RootDestination.REPORT_BUILDER }
+                                    )
+                                }
+                            }
+
+                            RootDestination.MINI_ANSWER_KEY -> MiniAnswerKeyScreen(
+                                onBack = { destination = RootDestination.HOME }
+                            )
+
+                            RootDestination.TOOLS -> RootToolsScreen(
+                                onBackToExams = { destination = RootDestination.EXAMS },
+                                onOpenScanner = { destination = RootDestination.SCANNER },
+                                onOpenResults = { destination = RootDestination.RESULTS },
+                                onOpenAnswerKeys = { destination = RootDestination.ANSWER_KEYS },
+                                onOpenOcr = { openOcr(RootDestination.TOOLS) },
+                                onOpenActiveTemplate = { openForms(RootDestination.TOOLS) },
+                                onOpenDesigner = { openDesigner(RootDestination.TOOLS) }
+                            )
+
+                            RootDestination.SCANNER -> OmrCameraScreen(
+                                openCvReady = openCvReady,
+                                selfTest = selfTest
+                            )
+
+                            RootDestination.RESULTS -> ScanSessionScreen(
+                                onBack = { destination = RootDestination.HOME }
+                            )
+
+                            RootDestination.ANSWER_KEYS -> AnswerKeyScreen(
+                                openCvReady = openCvReady,
+                                onBack = { destination = RootDestination.TOOLS }
+                            )
+
+                            RootDestination.OCR -> OcrWorkspaceScreen(
+                                onBack = { destination = ocrReturnDestination }
+                            )
+
+                            RootDestination.ACTIVE_TEMPLATE -> ActiveTemplateScreen(
+                                onBack = { destination = formsReturnDestination },
+                                onCreateForm = { openDesigner(RootDestination.ACTIVE_TEMPLATE) }
+                            )
+
+                            RootDestination.DESIGNER -> StructuredOmrDesignerScreen(
+                                openCvReady = openCvReady,
+                                onBack = { destination = designerReturnDestination },
+                                onOpenAdvanced = { destination = RootDestination.ADVANCED_DESIGNER }
+                            )
+
+                            RootDestination.ADVANCED_DESIGNER -> OmrDesignerScreen(
+                                openCvReady = openCvReady,
+                                selfTest = selfTest,
+                                onBack = { destination = RootDestination.DESIGNER }
+                            )
+
+                            RootDestination.HOME,
+                            RootDestination.EXAMS,
+                            RootDestination.STUDENTS,
+                            RootDestination.SETTINGS -> Unit
                         }
-
-                        RootDestination.EXAM_SCANNER -> {
-                            val examId = selectedExamId
-                            if (examId == null) {
-                                destination = RootDestination.EXAMS
-                            } else {
-                                ExamScannerScreen(
-                                    examId = examId,
-                                    openCvReady = openCvReady,
-                                    selfTest = selfTest,
-                                    onBack = { destination = RootDestination.EXAM_DETAIL },
-                                    onOpenGalleryBatch = { destination = RootDestination.EXAM_GALLERY_BATCH }
-                                )
-                            }
-                        }
-
-                        RootDestination.EXAM_GALLERY_BATCH -> {
-                            val examId = selectedExamId
-                            if (examId == null) {
-                                destination = RootDestination.EXAMS
-                            } else {
-                                ExamGalleryBatchScreen(
-                                    examId = examId,
-                                    openCvReady = openCvReady,
-                                    onBack = { destination = RootDestination.EXAM_DETAIL }
-                                )
-                            }
-                        }
-
-                        RootDestination.STUDENT_PAPER -> {
-                            val examId = selectedExamId
-                            val scanRecordId = selectedScanRecordId
-                            if (examId == null || scanRecordId == null) {
-                                destination = RootDestination.EXAM_DETAIL
-                            } else {
-                                StudentPaperDetailScreen(
-                                    examId = examId,
-                                    scanRecordId = scanRecordId,
-                                    onBack = { destination = RootDestination.EXAM_DETAIL }
-                                )
-                            }
-                        }
-
-                        RootDestination.REPORT_BUILDER -> ReportBuilderScreen(
-                            initialExamId = selectedExamId,
-                            onBack = { destination = reportReturnDestination },
-                            onExamChanged = { selectedExamId = it },
-                            onShareParents = { examId ->
-                                selectedExamId = examId
-                                destination = RootDestination.PARENT_RESULT_SHARE
-                            }
-                        )
-
-                        RootDestination.PARENT_RESULT_SHARE -> {
-                            val examId = selectedExamId
-                            if (examId == null) {
-                                destination = RootDestination.REPORT_BUILDER
-                            } else {
-                                ParentResultShareScreen(
-                                    examId = examId,
-                                    onBack = { destination = RootDestination.REPORT_BUILDER }
-                                )
-                            }
-                        }
-
-                        RootDestination.MINI_ANSWER_KEY -> MiniAnswerKeyScreen(
-                            onBack = { destination = RootDestination.HOME }
-                        )
-
-                        RootDestination.TOOLS -> RootToolsScreen(
-                            onBackToExams = { destination = RootDestination.EXAMS },
-                            onOpenScanner = { destination = RootDestination.SCANNER },
-                            onOpenResults = { destination = RootDestination.RESULTS },
-                            onOpenAnswerKeys = { destination = RootDestination.ANSWER_KEYS },
-                            onOpenOcr = { openOcr(RootDestination.TOOLS) },
-                            onOpenActiveTemplate = { openForms(RootDestination.TOOLS) },
-                            onOpenDesigner = { openDesigner(RootDestination.TOOLS) }
-                        )
-
-                        RootDestination.SCANNER -> OmrCameraScreen(
-                            openCvReady = openCvReady,
-                            selfTest = selfTest
-                        )
-
-                        RootDestination.RESULTS -> ScanSessionScreen(
-                            onBack = { destination = RootDestination.HOME }
-                        )
-
-                        RootDestination.ANSWER_KEYS -> AnswerKeyScreen(
-                            openCvReady = openCvReady,
-                            onBack = { destination = RootDestination.TOOLS }
-                        )
-
-                        RootDestination.OCR -> OcrWorkspaceScreen(
-                            onBack = { destination = ocrReturnDestination }
-                        )
-
-                        RootDestination.ACTIVE_TEMPLATE -> ActiveTemplateScreen(
-                            onBack = { destination = formsReturnDestination },
-                            onCreateForm = { openDesigner(RootDestination.ACTIVE_TEMPLATE) }
-                        )
-
-                        RootDestination.DESIGNER -> StructuredOmrDesignerScreen(
-                            openCvReady = openCvReady,
-                            onBack = { destination = designerReturnDestination },
-                            onOpenAdvanced = { destination = RootDestination.ADVANCED_DESIGNER }
-                        )
-
-                        RootDestination.ADVANCED_DESIGNER -> OmrDesignerScreen(
-                            openCvReady = openCvReady,
-                            selfTest = selfTest,
-                            onBack = { destination = RootDestination.DESIGNER }
-                        )
-
-                        RootDestination.HOME,
-                        RootDestination.EXAMS,
-                        RootDestination.STUDENTS,
-                        RootDestination.SETTINGS -> Unit
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * Kaydırılan sayfaların son düğmesi telefonun gezinme çubuğunun altında kalmasın. Scaffold kullanan
+ * sayfalar ve form editörü bu boşluğu kendileri verir, kamera ise ekranı kaplar.
+ */
+@Composable
+private fun RootDestination.bottomInsets(): Modifier = when (this) {
+    RootDestination.REPORT_BUILDER,
+    RootDestination.PARENT_RESULT_SHARE,
+    RootDestination.MINI_ANSWER_KEY,
+    RootDestination.TOOLS,
+    RootDestination.RESULTS,
+    RootDestination.ANSWER_KEYS,
+    RootDestination.OCR,
+    RootDestination.ACTIVE_TEMPLATE -> Modifier.navigationBarsPadding().imePadding()
+
+    RootDestination.NEW_EXAM,
+    RootDestination.EXAM_DETAIL,
+    RootDestination.STUDENT_PAPER -> Modifier.imePadding()
+
+    else -> Modifier
 }
 
 private fun RootDestination.supportsPullRefresh(): Boolean = when (this) {
@@ -409,32 +443,19 @@ private fun RootSettingsScreen() {
     Column(modifier = Modifier.fillMaxSize()) {
         ProductTopBar(title = "Ayarlar")
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = OptikSpacing.page, end = OptikSpacing.page, bottom = OptikSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
         ) {
-            item { Spacer(Modifier.padding(1.dp)) }
+            item { AppearanceSettingsCard() }
             item { SchoolAccountSettingsCard() }
             item {
-                ProductSettingsSection(
-                    title = "Kurum Bilgileri",
-                    description = "Okul adı bağlı Okul Yönetim hesabından veya güvenilir kurum kaynağından alınır.",
-                    accentColor = MaterialTheme.colorScheme.tertiary
-                ) {
+                ProductSettingsSection(title = "Okul") {
+                    Text(schoolName.ifBlank { "Okul adı henüz gelmedi" }, style = MaterialTheme.typography.titleSmall)
                     Text(
-                        schoolName.ifBlank { "Okul adı henüz eşitlenmedi." },
-                        fontSize = OptikTextSize.body,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        if (linkedAccount != null) {
-                            "Bu alan salt okunurdur. Kurum adı Okul Yönetim bağlantısı üzerinden güncellenir."
-                        } else {
-                            "Okul adı elle değiştirilemez. Okul Yönetim bağlantısı kurulduğunda güvenilir kurum bilgisi kullanılır."
-                        },
-                        fontSize = OptikTextSize.micro,
+                        if (linkedAccount != null) "Okul adı, bağlı Okul Yönetim hesabından gelir."
+                        else "Okul Yönetim hesabını bağlayınca okul adı kendiliğinden gelir.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -442,17 +463,23 @@ private fun RootSettingsScreen() {
             item { SettingsSubjectsCard(settingsRepository) }
             item { BackupSettingsCard() }
             item { AppUpdateSettingsCard() }
-            item {
-                Text(
-                    "Tema seçimi için sağ üstteki ◐ simgesini kullanın.",
-                    fontSize = OptikTextSize.micro,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            item { Spacer(Modifier.padding(4.dp)) }
         }
     }
 }
+
+@Composable
+private fun AppearanceSettingsCard() {
+    val controller = LocalProductThemeController.current ?: return
+    ProductSettingsSection(title = "Görünüm") {
+        ProductSegmentedChoice(
+            options = listOf(AppThemeMode.SYSTEM to "Telefonla aynı", AppThemeMode.LIGHT to "Açık", AppThemeMode.DARK to "Koyu"),
+            selected = controller.mode,
+            onSelect = controller::setMode
+        )
+    }
+}
+
+private class ToolEntry(val icon: ImageVector, val title: String, val description: String, val open: () -> Unit)
 
 @Composable
 private fun RootToolsScreen(
@@ -464,87 +491,30 @@ private fun RootToolsScreen(
     onOpenActiveTemplate: () -> Unit,
     onOpenDesigner: () -> Unit
 ) {
+    val tools = listOf(
+        ToolEntry(Icons.Rounded.PhotoCamera, "Kamera ile tara", "Aktif formla sınavdan bağımsız okuma", onOpenScanner),
+        ToolEntry(Icons.Rounded.BarChart, "Sonuçlar", "Kaydedilen okumalar ve özetleri", onOpenResults),
+        ToolEntry(Icons.Rounded.Key, "Cevap anahtarları", "Anahtarları oluştur ve düzenle", onOpenAnswerKeys),
+        ToolEntry(Icons.Rounded.DocumentScanner, "Belge oku", "Yazıyı ve tabloyu görüntüden metne çevir", onOpenOcr),
+        ToolEntry(Icons.Rounded.RadioButtonChecked, "Optik formlar", "Aktif formu seç, formları yönet", onOpenActiveTemplate),
+        ToolEntry(Icons.Rounded.Edit, "Form editörü", "Yeni form oluştur veya yerleşimi düzenle", onOpenDesigner)
+    )
     Column(modifier = Modifier.fillMaxSize()) {
-        ProductTopBar(
-            title = "Optik Araçları",
-            leadingText = "‹",
-            onLeadingClick = onBackToExams
-        )
+        ProductTopBar(title = "Optik araçları", onBack = onBackToExams)
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(OptikSpacing.page),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)
         ) {
-            item { Spacer(Modifier.padding(1.dp)) }
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = OptikShape.lg,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("OMR çalışma merkezi", fontWeight = FontWeight.Bold)
-                        Text(
-                            "Tarama, sonuç, cevap anahtarı, OCR ve form araçlarını tek noktadan yönetin.",
-                            fontSize = OptikTextSize.micro,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-            }
-            item { ToolActionCard("▣", "Kamera ile Tara", "Aktif optik form ile canlı OMR okuma", onOpenScanner, true) }
-            item { ToolActionCard("OCR", "Belge / OCR", "Türkçe belge, el yazısı ve cevap anahtarı görsellerini oku", onOpenOcr) }
-            item { ToolActionCard("▥", "Sonuçlar", "Sınav analizleri ve öğrenci sonuçları", onOpenResults) }
-            item { ToolActionCard("✓", "Cevap Anahtarları", "Sınav cevap anahtarlarını oluştur ve yönet", onOpenAnswerKeys) }
-            item { ToolActionCard("◎", "Optik Formlar", "Aktif, hazır ve kurum formlarını yönet", onOpenActiveTemplate) }
-            item { ToolActionCard("✎", "Form Editörü", "Yeni form oluştur veya yerleşimi düzenle", onOpenDesigner) }
-            item { Spacer(Modifier.padding(6.dp)) }
-        }
-    }
-}
-
-@Composable
-private fun ToolActionCard(
-    symbol: String,
-    title: String,
-    description: String,
-    onClick: () -> Unit,
-    primary: Boolean = false
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = OptikShape.lg,
-        colors = CardDefaults.cardColors(
-            containerColor = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-            contentColor = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (primary) 0.dp else 1.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                color = if (primary) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.primaryContainer,
-                contentColor = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                shape = OptikShape.sm
-            ) {
-                Text(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                    text = symbol,
-                    fontSize = OptikTextSize.title,
-                    fontWeight = FontWeight.Bold
+            itemsIndexed(tools) { index, tool ->
+                ProductListRow(
+                    title = tool.title,
+                    supporting = tool.description,
+                    shape = OptikShape.segment(index, tools.size),
+                    onClick = tool.open,
+                    leading = { ProductIconBadge(tool.icon) }
                 )
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontSize = OptikTextSize.body, fontWeight = FontWeight.SemiBold)
-                Text(
-                    description,
-                    fontSize = OptikTextSize.micro,
-                    color = if (primary) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Text("›", fontSize = OptikTextSize.heading, color = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
         }
     }
 }

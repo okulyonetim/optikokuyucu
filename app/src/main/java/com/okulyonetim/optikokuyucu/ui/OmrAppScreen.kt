@@ -17,13 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,9 +50,9 @@ import com.okulyonetim.optikokuyucu.omr.results.FileScanRecordRepository
 import com.okulyonetim.optikokuyucu.omr.results.GalleryScanRecorder
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateDefaults
 import com.okulyonetim.optikokuyucu.omr.template.resolveActiveOmrTemplate
+import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 import java.util.Locale
 import java.util.concurrent.Executors
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 
 @Composable
 fun OmrAppScreen(
@@ -178,12 +174,7 @@ private fun GalleryTestScreen(
             style = MaterialTheme.typography.titleMedium
         )
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        ) {
+        ProductPanel(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -261,7 +252,7 @@ private fun GalleryTestScreen(
             Text("2 · Galeriden işaretli formu oku")
         }
 
-        OutlinedButton(
+        ProductSecondaryButton(
             modifier = Modifier.fillMaxWidth(),
             enabled = !busy && openCvReady,
             onClick = {
@@ -295,7 +286,7 @@ private fun GalleryTestScreen(
 
         benchmark?.let { BenchmarkResultCard(it) }
 
-        OutlinedButton(
+        ProductSecondaryButton(
             modifier = Modifier.fillMaxWidth(),
             enabled = !busy && openCvReady,
             onClick = {
@@ -329,7 +320,7 @@ private fun GalleryTestScreen(
 
         benchmark100?.let { Benchmark100ResultCard(it) }
 
-        OutlinedButton(
+        ProductSecondaryButton(
             modifier = Modifier.fillMaxWidth(),
             enabled = !busy,
             onClick = onOpenCamera
@@ -406,7 +397,7 @@ private fun GalleryTestScreen(
 
 @Composable
 private fun GalleryResultCard(result: GalleryOmrResult) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    ProductPanel(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -446,12 +437,7 @@ private fun GalleryResultCard(result: GalleryOmrResult) {
 
 @Composable
 private fun BenchmarkResultCard(result: OmrStressBenchmarkResult) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        )
-    ) {
+    ProductPanel(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -495,12 +481,7 @@ private fun BenchmarkResultCard(result: OmrStressBenchmarkResult) {
 
 @Composable
 private fun Benchmark100ResultCard(result: Omr100BenchmarkResult) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        )
-    ) {
+    ProductPanel(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)

@@ -2,7 +2,6 @@ package com.okulyonetim.optikokuyucu.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,17 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,20 +26,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerA4MultiUpLayout
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerDocument
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerPdfExporter
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerTemplateCompiler
+import com.okulyonetim.optikokuyucu.omr.designer.FormPrintRegistry
 import com.okulyonetim.optikokuyucu.omr.designer.PdfPageProfile
 import com.okulyonetim.optikokuyucu.omr.designer.TemplateReadabilityAnalyzer
 import com.okulyonetim.optikokuyucu.omr.designer.pdfProfile
-import java.io.ByteArrayOutputStream
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
-import com.okulyonetim.optikokuyucu.ui.theme.OptikBorder
-import com.okulyonetim.optikokuyucu.omr.designer.FormPrintRegistry
+import java.io.ByteArrayOutputStream
 
 /**
  * [saved] must be false while the shown form differs from the stored one. A sheet printed from an
@@ -73,26 +66,11 @@ fun DesignerPdfExportCard(
                 "Formdaki bir öğe sayfa sınırını aşıyor. PDF dışa aktarma geçici olarak kapatıldı; öğeyi küçültün veya sayfanın içine taşıyın."
             )
         }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = OptikShape.xl,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("Form geometrisi düzeltilmeli", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Bir veya daha fazla OMR işareti kullanılabilir sayfa alanının dışında. Taşan öğeyi küçültün veya sayfanın içine taşıyın. Düzeltilene kadar PDF dışa aktarma kapalıdır.",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                compileIssue?.message?.takeIf { it.isNotBlank() }?.let { message ->
-                    Text(message, style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
+        ProductNotice(
+            "Bir işaret sayfanın dışına taşıyor. Düzeltilene kadar PDF hazırlanamaz." +
+                compileIssue?.message?.takeIf(String::isNotBlank)?.let { " ($it)" }.orEmpty(),
+            tone = ProductBadgeTone.RED
+        )
         return
     }
 
@@ -145,9 +123,9 @@ fun DesignerPdfExportCard(
             FormPrintRegistry(context.applicationContext).markPrinted(document)
             if (isA4Multi) {
                 val count = DesignerA4MultiUpLayout.planFor(profile)?.itemsPerSheet ?: 1
-                "A4 çoklu PDF kaydedildi · $count form/sayfa ✓"
+                "PDF kaydedildi, bir A4'te $count form var."
             } else {
-                "${profile.displayName} PDF oluşturuldu ✓"
+                "${profile.displayName} PDF kaydedildi."
             }
         }.getOrElse { error ->
             "PDF hatası: ${error.message ?: error.javaClass.simpleName}"
@@ -185,24 +163,11 @@ fun DesignerPdfExportCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "A4 Çoklu PDF Önizleme",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "Kaydedilecek PDF'nin gerçek görünümü",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Text("Basılacak sayfa", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        ProductBarAction(Icons.Rounded.Close, "Kapat") {
+                            previewPdfBytes = null
+                            previewProfile = null
                         }
-                        TextButton(
-                            onClick = {
-                                previewPdfBytes = null
-                                previewProfile = null
-                            }
-                        ) { Text("Kapat") }
                     }
 
                     Button(
@@ -220,7 +185,7 @@ fun DesignerPdfExportCard(
                         },
                         shape = OptikShape.md
                     ) {
-                        Text("Önizlenen PDF'yi Kaydet", fontWeight = FontWeight.Bold)
+                        Text("PDF olarak kaydet", style = MaterialTheme.typography.titleSmall)
                     }
 
                     Column(
@@ -239,115 +204,66 @@ fun DesignerPdfExportCard(
     }
 
     val canExport = saved && readability.canSave && pendingProfile == null && selectedProfile != null
-    val borderColor = if (canExport) {
-        MaterialTheme.colorScheme.outline
-    } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.78f)
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = OptikShape.xl,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ProductSettingsSection(
+        title = "Yazdır",
+        description = if (selectedProfile != null) "PDF gerçek boyuttadır; yazıcıda “gerçek boyut” seç."
+        else "Bu kağıt türü için PDF hazırlanamıyor."
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ProductSecondaryButton(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = canExport,
+            onClick = {
+                selectedProfile?.let { profile ->
+                    pendingProfile = profile
+                    pendingA4Multi = false
+                    pendingPdfBytes = null
+                    pdfStatus = null
+                    pdfLauncher.launch(suggestedPdfName(document, profile, a4Multi = false))
+                }
+            }
         ) {
-            Text("PDF Dışa Aktar", style = MaterialTheme.typography.titleSmall)
-            Text(
-                if (selectedProfile != null) {
-                    "Seçili kağıt ${selectedProfile.displayName}. PDF gerçek sayfa boyutunda hazırlanır; yazdırırken “gerçek boyut” seçin."
-                } else {
-                    "Bu kağıt türü için fiziksel PDF profili tanımlı değil."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(selectedProfile?.let { "${it.displayName} PDF kaydet" } ?: "PDF yok", style = MaterialTheme.typography.labelLarge)
+        }
 
-            OutlinedButton(
+        if (multiUpPlan != null) {
+            ProductSecondaryButton(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = canExport,
-                shape = OptikShape.lg,
-                border = BorderStroke(OptikBorder.regular, borderColor),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f)
-                ),
-                onClick = {
+                    onClick = {
                     selectedProfile?.let { profile ->
-                        pendingProfile = profile
-                        pendingA4Multi = false
-                        pendingPdfBytes = null
                         pdfStatus = null
-                        pdfLauncher.launch(suggestedPdfName(document, profile, a4Multi = false))
+                        val generated = runCatching {
+                            ByteArrayOutputStream().use { output ->
+                                DesignerPdfExporter.exportA4MultiUpCopies(
+                                    document = document,
+                                    output = output,
+                                    sourceProfile = profile
+                                )
+                                output.toByteArray()
+                            }
+                        }
+                        generated.onSuccess { bytes ->
+                            previewPdfBytes = bytes
+                            previewProfile = profile
+                            pdfStatus = "A4 çoklu PDF önizlemesi hazır."
+                        }.onFailure { error ->
+                            pdfStatus = "PDF önizleme hatası: ${error.message ?: error.javaClass.simpleName}"
+                            feedback.error(pdfStatus ?: "PDF önizlenemedi.")
+                        }
                     }
                 }
             ) {
-                Text(selectedProfile?.let { "${it.displayName} PDF Oluştur" } ?: "PDF Profili Yok")
+                Text("Bir A4'e ${multiUpPlan.itemsPerSheet} form", style = MaterialTheme.typography.labelLarge)
             }
-
-            if (multiUpPlan != null) {
-                Text(
-                    "A4 çoklu çıktı: ${multiUpPlan.itemsPerSheet} adet ${selectedProfile?.displayName} form tek A4'e yerleştirilir ve kesim çizgileri eklenir. Önce uygulama içinde gerçek PDF önizlemesi açılır.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = canExport,
-                    shape = OptikShape.lg,
-                    border = BorderStroke(OptikBorder.regular, borderColor),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f)
-                    ),
-                    onClick = {
-                        selectedProfile?.let { profile ->
-                            pdfStatus = null
-                            val generated = runCatching {
-                                ByteArrayOutputStream().use { output ->
-                                    DesignerPdfExporter.exportA4MultiUpCopies(
-                                        document = document,
-                                        output = output,
-                                        sourceProfile = profile
-                                    )
-                                    output.toByteArray()
-                                }
-                            }
-                            generated.onSuccess { bytes ->
-                                previewPdfBytes = bytes
-                                previewProfile = profile
-                                pdfStatus = "A4 çoklu PDF önizlemesi hazır."
-                            }.onFailure { error ->
-                                pdfStatus = "PDF önizleme hatası: ${error.message ?: error.javaClass.simpleName}"
-                                feedback.error(pdfStatus ?: "PDF önizlenemedi.")
-                            }
-                        }
-                    }
-                ) {
-                    Text("A4 Çoklu PDF Önizle · ${multiUpPlan.itemsPerSheet} Form")
-                }
-            }
-
-            if (!saved) {
-                Text(
-                    "PDF almak için önce formu kaydedin. Kaydedilmemiş bir yerleşimin baskısı sonradan okunamaz.",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            if (!readability.canSave) {
-                Text(
-                    "PDF üretimi okunabilirlik hataları giderilene kadar kapalı.",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            pdfStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
+
+        if (!saved) {
+            ProductNotice("Önce formu kaydet. Kaydedilmemiş yerleşimin baskısı sonradan okunamaz.", tone = ProductBadgeTone.ORANGE)
+        }
+        if (!readability.canSave) {
+            ProductNotice("Okunabilirlik sorunları giderilene kadar PDF hazırlanamaz.", tone = ProductBadgeTone.RED)
+        }
+        pdfStatus?.let { ProductNotice(it) }
     }
 }
 

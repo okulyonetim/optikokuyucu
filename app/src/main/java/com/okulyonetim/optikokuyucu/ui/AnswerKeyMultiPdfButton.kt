@@ -5,9 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -78,7 +76,7 @@ fun AnswerKeyMultiPdfButton(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedButton(
+        ProductSecondaryButton(
             modifier = Modifier.fillMaxWidth(),
             enabled = ready,
             shape = OptikShape.lg,

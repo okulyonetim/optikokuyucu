@@ -1,347 +1,174 @@
 package com.okulyonetim.optikokuyucu.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.okulyonetim.optikokuyucu.exam.shortLessonName
 import com.okulyonetim.optikokuyucu.exam.StudentLessonResultPresentation
 import com.okulyonetim.optikokuyucu.exam.StudentResultPresentation
-import java.util.Locale
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import com.okulyonetim.optikokuyucu.omr.results.RecordedAnswer
+import com.okulyonetim.optikokuyucu.omr.results.RecordedAnswerState
+import com.okulyonetim.optikokuyucu.omr.scoring.QuestionEvaluation
+import com.okulyonetim.optikokuyucu.omr.scoring.QuestionEvaluationState
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
+import java.util.Locale
 
+/** Bir sorunun baloncuk şeridindeki karşılığı. Anahtar yoksa yalnız işaretli/boş ayrımı yapılır. */
+internal fun bubbleMark(answer: RecordedAnswer, evaluation: QuestionEvaluation?): BubbleMark = when (evaluation?.state) {
+    QuestionEvaluationState.CORRECT -> BubbleMark.CORRECT
+    QuestionEvaluationState.WRONG -> BubbleMark.WRONG
+    QuestionEvaluationState.BLANK -> BubbleMark.EMPTY
+    QuestionEvaluationState.DOUBLE_MARK,
+    QuestionEvaluationState.SUSPICIOUS -> BubbleMark.REVIEW
+    QuestionEvaluationState.NO_KEY,
+    null -> when (answer.state) {
+        RecordedAnswerState.MARKED -> BubbleMark.READ
+        RecordedAnswerState.BLANK -> BubbleMark.EMPTY
+        RecordedAnswerState.DOUBLE_MARK,
+        RecordedAnswerState.SUSPICIOUS -> BubbleMark.REVIEW
+    }
+}
 
+/** Öğrencinin puanı, neti, sırası ve tek dersli sınavda soru soru sonucu. */
 @Composable
 fun StudentResultHero(
     result: StudentResultPresentation?,
     hasKey: Boolean,
+    marks: List<BubbleMark>,
     modifier: Modifier = Modifier
 ) {
-    if (result == null) {
-        Surface(modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface) {
-            Text(
-                if (hasKey) "Sonuç hesaplanıyor…" else "Cevap anahtarı bekleniyor",
-                modifier = Modifier.padding(16.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        return
-    }
-
-    Card(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
-        shape = OptikShape.xl,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        result.scoreLabel,
-                        fontSize = OptikTextSize.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        result.score?.let(::resultNumber) ?: "—",
-                        fontSize = OptikTextSize.hero,
-                        fontWeight = FontWeight.Bold,
-                        color = if (result.score != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("Toplam Net", fontSize = OptikTextSize.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        result.net?.let(::resultNumber) ?: "—",
-                        fontSize = OptikTextSize.display,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ResultMetricPill("Doğru", result.correct?.toString() ?: "—", OptikTheme.result.correct, Modifier.weight(1f))
-                ResultMetricPill("Yanlış", result.wrong?.toString() ?: "—", OptikTheme.result.wrong, Modifier.weight(1f))
-                ResultMetricPill("Boş", result.blank?.toString() ?: "—", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                RankPill("Genel Sıra", result.overallRank?.displayText ?: "—", Modifier.weight(1f))
-                RankPill("Sınıf Sırası", result.classRank?.displayText ?: "—", Modifier.weight(1f))
-            }
-
-            if (result.scoreNote.isNotBlank()) {
+    ProductSummaryPanel(modifier = modifier) {
+        if (result == null) {
+            Text(if (hasKey) "Sonuç hesaplanıyor…" else "Cevap anahtarı bekleniyor", style = MaterialTheme.typography.titleLarge)
+            if (!hasKey) {
                 Text(
-                    result.scoreNote,
-                    fontSize = OptikTextSize.micro,
-                    lineHeight = 15.sp,
+                    "Anahtar girilince puan, net ve sıralama burada görünür.",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            BubbleStrip(marks, "${marks.count { it != BubbleMark.EMPTY }} soru işaretli")
+            return@ProductSummaryPanel
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.lg)) {
+            SummaryFigure(result.scoreLabel, result.score?.let(::resultNumber) ?: "–", Modifier.weight(1f).alignBy(LastBaseline), large = true)
+            SummaryFigure("Net", result.net?.let(::resultNumber) ?: "–", Modifier.alignBy(LastBaseline))
+        }
+        if (result.lessons.size <= 1) BubbleStrip(marks, resultSummary(result))
+        Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md)) {
+            SummaryCount(result.correct, "doğru", OptikTheme.result.correct, Modifier.weight(1f))
+            SummaryCount(result.wrong, "yanlış", OptikTheme.result.wrong, Modifier.weight(1f))
+            SummaryCount(result.blank, "boş", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+        }
+        val ranks = listOfNotNull(
+            result.classRank?.let { "Sınıfta ${it.displayText}" },
+            result.overallRank?.let { "sınavda ${it.displayText}" }
+        )
+        if (ranks.isNotEmpty()) {
+            Text(
+                ranks.joinToString(", ").replaceFirstChar { it.titlecase(TurkishLocale) },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (result.scoreNote.isNotBlank()) {
+            Text(result.scoreNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
+@Composable
+private fun SummaryFigure(label: String, value: String, modifier: Modifier, large: Boolean = false) {
+    Column(modifier = modifier) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Text(value, style = numeralStyle(if (large) OptikTextSize.hero else OptikTextSize.display), maxLines = 1)
+    }
+}
+
+@Composable
+private fun SummaryCount(count: Int?, label: String, color: Color, modifier: Modifier) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(count?.toString() ?: "–", modifier = Modifier.alignByBaseline(), style = numeralStyle(OptikTextSize.titleLarge), color = color)
+        Text(
+            label,
+            modifier = Modifier.alignByBaseline(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}
+
+/** Ders ders sonuç: her satırda net, sorular ve ders içi sıra. */
 @Composable
 fun StudentResultLessonDashboard(
     result: StudentResultPresentation,
+    marksOf: (lessonId: String) -> List<BubbleMark>,
     modifier: Modifier = Modifier
 ) {
-    if (result.lessons.isEmpty()) return
-
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        LessonResultTable(result.lessons)
-        LessonPerformanceChart(result.lessons)
+    if (result.lessons.size <= 1) return
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)) {
+        ProductSectionTitle("Dersler", modifier = Modifier.padding(bottom = OptikSpacing.sm))
+        result.lessons.forEachIndexed { index, lesson ->
+            LessonRow(lesson, marksOf(lesson.lessonId), OptikShape.segment(index, result.lessons.size))
+        }
     }
 }
 
 @Composable
-private fun ResultMetricPill(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = OptikShape.md,
-        color = MaterialTheme.colorScheme.surfaceVariant
-    ) {
+private fun LessonRow(lesson: StudentLessonResultPresentation, marks: List<BubbleMark>, shape: Shape) {
+    ProductPanel(modifier = Modifier.fillMaxWidth(), shape = shape) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.fillMaxWidth().padding(horizontal = OptikSpacing.lg, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(label, fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, fontSize = OptikTextSize.titleLarge, fontWeight = FontWeight.Bold, color = accent)
-        }
-    }
-}
-
-@Composable
-private fun RankPill(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = OptikShape.sm,
-        color = MaterialTheme.colorScheme.primaryContainer
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(label, fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text(value, fontSize = OptikTextSize.body, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        }
-    }
-}
-
-@Composable
-private fun LessonResultTable(lessons: List<StudentLessonResultPresentation>) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-        shape = OptikShape.lg,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-            Text(
-                "Ders Sonuçları",
-                modifier = Modifier.padding(horizontal = 14.dp),
-                fontSize = OptikTextSize.title,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(7.dp))
-            ResultTableRow(
-                lesson = "Ders",
-                correct = "D",
-                wrong = "Y",
-                blank = "B",
-                net = "Net",
-                rank = "Sıra",
-                header = true
-            )
-            lessons.forEach { lesson ->
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ResultTableRow(
-                    lesson = lesson.lessonName,
-                    correct = lesson.correct.toString(),
-                    wrong = lesson.wrong.toString(),
-                    blank = lesson.blank.toString(),
-                    net = resultNumber(lesson.net),
-                    rank = lesson.rank?.displayText ?: "—",
-                    header = false
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    lesson.lessonName,
+                    modifier = Modifier.weight(1f).alignByBaseline(),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(resultNumber(lesson.net), modifier = Modifier.alignByBaseline(), style = numeralStyle(OptikTextSize.titleLarge))
+                Text(
+                    "net",
+                    modifier = Modifier.alignByBaseline(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ResultTableRow(
-    lesson: String,
-    correct: String,
-    wrong: String,
-    blank: String,
-    net: String,
-    rank: String,
-    header: Boolean
-) {
-    val textColor = if (header) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-    val weight = if (header) FontWeight.SemiBold else FontWeight.Normal
-    val background = if (header) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(background)
-            .padding(horizontal = 10.dp, vertical = if (header) 7.dp else 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            lesson,
-            modifier = Modifier.weight(1.65f),
-            fontSize = if (header) OptikTextSize.micro else OptikTextSize.small,
-            fontWeight = if (header) weight else FontWeight.SemiBold,
-            color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        TableCell(correct, 0.45f, if (!header) OptikTheme.result.correct else textColor, weight)
-        TableCell(wrong, 0.45f, if (!header) OptikTheme.result.wrong else textColor, weight)
-        TableCell(blank, 0.45f, textColor, weight)
-        TableCell(net, 0.75f, if (!header) MaterialTheme.colorScheme.primary else textColor, FontWeight.SemiBold)
-        TableCell(rank, 0.78f, textColor, FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun RowScope.TableCell(text: String, weightValue: Float, color: Color, fontWeight: FontWeight) {
-    Text(
-        text,
-        modifier = Modifier.weight(weightValue),
-        textAlign = TextAlign.Center,
-        fontSize = OptikTextSize.micro,
-        fontWeight = fontWeight,
-        color = color,
-        maxLines = 1
-    )
-}
-
-@Composable
-private fun LessonPerformanceChart(lessons: List<StudentLessonResultPresentation>) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
-        shape = OptikShape.lg,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("Ders Başarı Grafiği", fontSize = OptikTextSize.title, fontWeight = FontWeight.SemiBold)
-                    Text("Doğru ve yanlış yüzdeleri", fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    ChartLegend("Doğru", OptikTheme.result.correct)
-                    ChartLegend("Yanlış", OptikTheme.result.wrong)
-                }
-            }
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.width(34.dp).height(116.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                    horizontalAlignment = Alignment.End
-                ) {
-                    listOf(100, 80, 60, 40, 20, 0).forEach { percent ->
-                        Text("%$percent", fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Box(modifier = Modifier.weight(1f).height(116.dp)) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        repeat(6) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = 3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        lessons.forEach { lesson ->
-                            Row(
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                ChartBar(lesson.correctPercent, OptikTheme.result.correct)
-                                Spacer(Modifier.width(2.dp))
-                                ChartBar(lesson.wrongPercent, OptikTheme.result.wrong)
-                            }
-                        }
-                    }
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth().padding(start = 34.dp)) {
-                lessons.forEach { lesson ->
+            BubbleStrip(
+                marks = marks,
+                description = "${lesson.correct} doğru, ${lesson.wrong} yanlış, ${lesson.blank} boş",
+                maxRows = 2,
+                maxPitch = 16.dp
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md)) {
+                LessonCount("${lesson.correct} doğru", OptikTheme.result.correct)
+                LessonCount("${lesson.wrong} yanlış", OptikTheme.result.wrong)
+                LessonCount("${lesson.blank} boş", MaterialTheme.colorScheme.onSurfaceVariant)
+                lesson.rank?.let {
                     Text(
-                        shortLessonName(lesson.lessonName),
+                        "sıra ${it.displayText}",
                         modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        fontSize = OptikTextSize.micro,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        maxLines = 1
                     )
                 }
             }
@@ -350,22 +177,13 @@ private fun LessonPerformanceChart(lessons: List<StudentLessonResultPresentation
 }
 
 @Composable
-private fun ChartBar(percent: Double, color: Color) {
-    Box(
-        modifier = Modifier
-            .width(9.dp)
-            .fillMaxHeight((percent / 100.0).toFloat().coerceIn(0.01f, 1f))
-            .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-            .background(color)
-    )
+private fun LessonCount(text: String, color: Color) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1)
 }
 
-@Composable
-private fun ChartLegend(label: String, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(modifier = Modifier.width(9.dp).height(9.dp).background(color, RoundedCornerShape(2.dp)))
-        Text(label, fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
+private fun resultSummary(result: StudentResultPresentation): String =
+    "${result.correct ?: 0} doğru, ${result.wrong ?: 0} yanlış, ${result.blank ?: 0} boş"
 
-private fun resultNumber(value: Double): String = String.format(Locale.forLanguageTag("tr-TR"), "%.1f", value)
+private val TurkishLocale: Locale = Locale.forLanguageTag("tr-TR")
+
+private fun resultNumber(value: Double): String = String.format(TurkishLocale, "%.2f", value)

@@ -4,15 +4,16 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,15 +22,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import java.io.File
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import com.okulyonetim.optikokuyucu.ui.theme.OptikBorder
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import java.io.File
 
 private data class RenderedPdfPage(
     val bitmap: Bitmap,
@@ -65,32 +67,22 @@ fun PdfReportPreview(
                 body = "Rapor PDF'i oluşturuldu ancak sayfa görüntüsü hazırlanamadı."
             )
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                OutlinedButton(
-                    enabled = pageIndex > 0,
-                    onClick = { pageIndex-- },
-                    shape = OptikShape.sm
-                ) { Text("‹ Önceki", fontSize = OptikTextSize.micro) }
-                Text(
-                    "Sayfa ${pageIndex + 1} / ${rendered.pageCount}",
-                    fontSize = OptikTextSize.micro,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 10.dp)
-                )
-                OutlinedButton(
-                    enabled = pageIndex + 1 < rendered.pageCount,
-                    onClick = { pageIndex++ },
-                    shape = OptikShape.sm
-                ) { Text("Sonraki ›", fontSize = OptikTextSize.micro) }
+            if (rendered.pageCount > 1) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    ProductBarAction(Icons.Rounded.ChevronLeft, "Önceki sayfa", enabled = pageIndex > 0) { pageIndex-- }
+                    Text(
+                        "Sayfa ${pageIndex + 1} / ${rendered.pageCount}",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center
+                    )
+                    ProductBarAction(Icons.Rounded.ChevronRight, "Sonraki sayfa", enabled = pageIndex + 1 < rendered.pageCount) { pageIndex++ }
+                }
             }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = OptikShape.sm,
-                tonalElevation = 1.dp,
-                shadowElevation = 1.dp
+                shape = OptikShape.xs,
+                border = BorderStroke(OptikBorder.hairline, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Image(
                     bitmap = rendered.bitmap.asImageBitmap(),

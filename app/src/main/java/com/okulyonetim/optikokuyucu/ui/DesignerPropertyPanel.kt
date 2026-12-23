@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -33,7 +31,7 @@ fun DesignerPropertyPanel(
     onDuplicate: (String) -> Unit,
     onDelete: (String) -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    ProductPanel(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -49,7 +47,7 @@ fun DesignerPropertyPanel(
                         Text("✓ ${componentLabel(component)}")
                     }
                 } else {
-                    OutlinedButton(
+                    ProductSecondaryButton(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onSelect(component.id) }
                     ) {
@@ -73,19 +71,19 @@ fun DesignerPropertyPanel(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    OutlinedButton(
+                    ProductSecondaryButton(
                         modifier = Modifier.weight(1f),
                         onClick = { onMove(selected.id, -5.0, 0.0) }
                     ) { Text("←") }
-                    OutlinedButton(
+                    ProductSecondaryButton(
                         modifier = Modifier.weight(1f),
                         onClick = { onMove(selected.id, 0.0, -5.0) }
                     ) { Text("↑") }
-                    OutlinedButton(
+                    ProductSecondaryButton(
                         modifier = Modifier.weight(1f),
                         onClick = { onMove(selected.id, 0.0, 5.0) }
                     ) { Text("↓") }
-                    OutlinedButton(
+                    ProductSecondaryButton(
                         modifier = Modifier.weight(1f),
                         onClick = { onMove(selected.id, 5.0, 0.0) }
                     ) { Text("→") }
@@ -95,11 +93,11 @@ fun DesignerPropertyPanel(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(
+                    ProductSecondaryButton(
                         modifier = Modifier.weight(1f),
                         onClick = { onDuplicate(selected.id) }
                     ) { Text("Çoğalt") }
-                    OutlinedButton(
+                    ProductSecondaryButton(
                         modifier = Modifier.weight(1f),
                         onClick = { onDelete(selected.id) }
                     ) { Text("Sil") }
@@ -243,7 +241,7 @@ private fun SingleChoiceControls(
                 onClick = { }
             ) { Text("Yatay ✓") }
         } else {
-            OutlinedButton(
+            ProductSecondaryButton(
                 modifier = Modifier.weight(1f),
                 onClick = { onChange(component.copy(axis = ChoiceAxis.HORIZONTAL)) }
             ) { Text("Yatay") }
@@ -254,7 +252,7 @@ private fun SingleChoiceControls(
                 onClick = { }
             ) { Text("Dikey ✓") }
         } else {
-            OutlinedButton(
+            ProductSecondaryButton(
                 modifier = Modifier.weight(1f),
                 onClick = { onChange(component.copy(axis = ChoiceAxis.VERTICAL)) }
             ) { Text("Dikey") }
@@ -301,7 +299,7 @@ private fun ChoicePresetRow(
                     onClick = { }
                 ) { Text("$label ✓") }
             } else {
-                OutlinedButton(
+                ProductSecondaryButton(
                     modifier = Modifier.weight(1f),
                     onClick = { onSelected(preset) }
                 ) { Text(label) }
@@ -327,8 +325,8 @@ private fun ValueStepper(
             Text(label, style = MaterialTheme.typography.labelMedium)
             Text(value, style = MaterialTheme.typography.bodyMedium)
         }
-        OutlinedButton(enabled = canDecrease, onClick = onDecrease) { Text("−") }
-        OutlinedButton(enabled = canIncrease, onClick = onIncrease) { Text("+") }
+        ProductSecondaryButton(enabled = canDecrease, onClick = onDecrease) { Text("−") }
+        ProductSecondaryButton(enabled = canIncrease, onClick = onIncrease) { Text("+") }
     }
 }
 

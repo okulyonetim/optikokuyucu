@@ -3,22 +3,22 @@ package com.okulyonetim.optikokuyucu.ui
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,11 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.okulyonetim.optikokuyucu.exam.ExamReport
 import com.okulyonetim.optikokuyucu.exam.ExamReportPdfExporter
@@ -43,7 +42,7 @@ import com.okulyonetim.optikokuyucu.student.StudentRosterEntry
 import com.okulyonetim.optikokuyucu.student.StudentSchoolIdentity
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +72,10 @@ fun ParentResultShareScreen(examId: String, onBack: () -> Unit) {
 
     if (!workspaceState.loaded) {
         Column(modifier = Modifier.fillMaxSize()) {
-            ProductTopBar(title = "Velilere Sonuç Gönder", leadingText = "‹", onLeadingClick = onBack)
+            ProductTopBar(
+                title = "Velilere gönder",
+                onBack = onBack
+            )
             ProductLoadingState("Sonuçlar hazırlanıyor…")
         }
         return
@@ -81,7 +83,10 @@ fun ParentResultShareScreen(examId: String, onBack: () -> Unit) {
 
     if (exam == null || report == null) {
         Column(modifier = Modifier.fillMaxSize()) {
-            ProductTopBar(title = "Velilere Sonuç Gönder", leadingText = "‹", onLeadingClick = onBack)
+            ProductTopBar(
+                title = "Velilere gönder",
+                onBack = onBack
+            )
             ProductEmptyState("Sınav bulunamadı", "Geçerli bir sınav sonucu olmadan veli mesajı hazırlanamaz.")
         }
         return
@@ -95,110 +100,67 @@ fun ParentResultShareScreen(examId: String, onBack: () -> Unit) {
     val phoneReady = filtered.count { !it.roster?.guardianPhone.isNullOrBlank() }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ProductTopBar(title = "Velilere Sonuç Gönder", leadingText = "‹", onLeadingClick = onBack)
+        ProductTopBar(
+            title = "Velilere gönder",
+            subtitle = exam.name,
+            onBack = onBack
+        )
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = OptikSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)
         ) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = OptikShape.lg,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                Column(
+                    modifier = Modifier.padding(bottom = OptikSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ProductSettingsSection(
+                        title = "Mesajda ne olsun?",
+                        modifier = Modifier.padding(horizontal = OptikSpacing.page)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(exam.name, fontSize = OptikTextSize.bodyLarge, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    "$phoneReady / ${filtered.size} veli telefonu hazır",
-                                    fontSize = OptikTextSize.micro,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            ProductStatusBadge(
-                                if (phoneReady == filtered.size && filtered.isNotEmpty()) "HAZIR" else "$phoneReady HAZIR",
-                                if (phoneReady > 0) ProductBadgeTone.GREEN else ProductBadgeTone.ORANGE
-                            )
+                            ProductFilterPill("Puan ve net", selected = includeScore, multiple = true) { includeScore = !includeScore }
+                            ProductFilterPill("Sıralama", selected = includeRank, multiple = true) { includeRank = !includeRank }
+                            ProductFilterPill("Doğru, yanlış, boş", selected = includeDyb, multiple = true) { includeDyb = !includeDyb }
+                            ProductFilterPill("Ders netleri", selected = includeLessons, multiple = true) { includeLessons = !includeLessons }
                         }
-                        if (classes.isNotEmpty()) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                item {
-                                    FilterChip(
-                                        selected = selectedClass == null,
-                                        onClick = { selectedClass = null },
-                                        label = { Text("Tümü", fontSize = OptikTextSize.micro) }
-                                    )
-                                }
-                                items(classes) { className ->
-                                    FilterChip(
-                                        selected = selectedClass == className,
-                                        onClick = { selectedClass = className },
-                                        label = { Text(className, fontSize = OptikTextSize.micro) }
-                                    )
+                    }
+                    if (classes.size > 1) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = OptikSpacing.page),
+                            horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
+                        ) {
+                            item { ProductFilterPill("Tümü", shareItems.size, selectedClass == null) { selectedClass = null } }
+                            items(classes, key = { it }) { className ->
+                                ProductFilterPill(className, shareItems.count { it.row.className == className }, selectedClass == className) {
+                                    selectedClass = className
                                 }
                             }
                         }
                     }
-                }
-            }
-            item {
-                ProductSettingsSection(
-                    title = "Mesajda Göster",
-                    description = "Veli mesajına eklenecek sonuç alanlarını seçin."
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        ParentOptionChip(
-                            modifier = Modifier.weight(1f),
-                            label = "Puan / Net",
-                            checked = includeScore,
-                            onChecked = { includeScore = it }
-                        )
-                        ParentOptionChip(
-                            modifier = Modifier.weight(1f),
-                            label = "Sıralama",
-                            checked = includeRank,
-                            onChecked = { includeRank = it }
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        ParentOptionChip(
-                            modifier = Modifier.weight(1f),
-                            label = "D / Y / B",
-                            checked = includeDyb,
-                            onChecked = { includeDyb = it }
-                        )
-                        ParentOptionChip(
-                            modifier = Modifier.weight(1f),
-                            label = "Ders Netleri",
-                            checked = includeLessons,
-                            onChecked = { includeLessons = it }
+                    if (status.isNotBlank()) ProductNotice(status, Modifier.padding(horizontal = OptikSpacing.page))
+                    if (filtered.isNotEmpty() && phoneReady < filtered.size) {
+                        ProductNotice(
+                            "${filtered.size - phoneReady} öğrencinin veli telefonu yok. Öğrenciler sayfasından ekleyebilirsin.",
+                            Modifier.padding(horizontal = OptikSpacing.page),
+                            tone = ProductBadgeTone.ORANGE
                         )
                     }
                 }
             }
             if (filtered.isEmpty()) {
-                item { ProductEmptyState("Öğrenci sonucu yok", "Seçili sınıfta gönderilecek sonuç bulunamadı.") }
+                item { ProductEmptyState("Gönderilecek sonuç yok", "Seçtiğin sınıfta okunmuş kağıt bulunmuyor.") }
             } else {
-                items(filtered, key = { it.row.scanRecordId }) { item ->
-                    ParentResultCard(
+                itemsIndexed(filtered, key = { _, item -> item.row.scanRecordId }) { index, item ->
+                    ParentResultRow(
                         examName = exam.name,
                         report = report,
                         item = item,
+                        shape = OptikShape.segment(index, filtered.size),
                         includeScore = includeScore,
                         includeRank = includeRank,
                         includeDyb = includeDyb,
@@ -207,41 +169,16 @@ fun ParentResultShareScreen(examId: String, onBack: () -> Unit) {
                     )
                 }
             }
-            if (status.isNotBlank()) {
-                item { Text(status, fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.primary) }
-            }
-            item { Spacer(Modifier.padding(5.dp)) }
         }
     }
 }
 
 @Composable
-private fun ParentOptionChip(
-    modifier: Modifier,
-    label: String,
-    checked: Boolean,
-    onChecked: (Boolean) -> Unit
-) {
-    FilterChip(
-        modifier = modifier,
-        selected = checked,
-        onClick = { onChecked(!checked) },
-        label = {
-            Text(
-                if (checked) "✓ $label" else label,
-                fontSize = OptikTextSize.micro,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    )
-}
-
-@Composable
-private fun ParentResultCard(
+private fun ParentResultRow(
     examName: String,
     report: ExamReport,
     item: ParentShareItem,
+    shape: Shape,
     includeScore: Boolean,
     includeRank: Boolean,
     includeDyb: Boolean,
@@ -257,54 +194,37 @@ private fun ParentResultCard(
     val phone = roster?.guardianPhone.orEmpty()
     val ready = phone.isNotBlank()
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = OptikShape.md,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+    ProductPanel(modifier = Modifier.fillMaxWidth().padding(horizontal = OptikSpacing.page), shape = shape) {
+        Column(Modifier.padding(OptikSpacing.lg), verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
                     Text(
-                        row.studentName.ifBlank { row.studentNumber.ifBlank { "İsimsiz Öğrenci" } },
-                        fontSize = OptikTextSize.small,
-                        fontWeight = FontWeight.SemiBold,
+                        row.studentName.ifBlank { row.studentNumber.ifBlank { "İsimsiz öğrenci" } },
+                        style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         listOfNotNull(
                             row.className.takeIf(String::isNotBlank),
-                            row.studentNumber.takeIf(String::isNotBlank)?.let { "No $it" },
-                            roster?.guardianName?.takeIf(String::isNotBlank)
-                        ).joinToString(" · ").ifBlank { "Veli bilgisi eşleşmedi" },
-                        fontSize = OptikTextSize.micro,
+                            roster?.guardianName?.takeIf(String::isNotBlank)?.let { "velisi $it" }
+                        ).joinToString(", ").ifBlank { "Veli bilgisi yok" },
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                ProductStatusBadge(
-                    if (ready) "TELEFON HAZIR" else "TELEFON YOK",
-                    if (ready) ProductBadgeTone.GREEN else ProductBadgeTone.ORANGE
-                )
+                if (!ready) ProductStatusBadge("Telefon yok", ProductBadgeTone.ORANGE)
             }
             Text(
                 message,
-                fontSize = OptikTextSize.micro,
-                lineHeight = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
+                modifier = Modifier.fillMaxWidth().background(quietFill(), OptikShape.sm).padding(OptikSpacing.md),
+                style = MaterialTheme.typography.bodySmall
             )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
                 Button(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1.3f).heightIn(min = 44.dp),
                     enabled = ready,
                     shape = OptikShape.sm,
                     onClick = {
@@ -312,26 +232,24 @@ private fun ParentResultCard(
                             .onSuccess { onStatus("WhatsApp mesajı açıldı: ${row.studentName}") }
                             .onFailure { onStatus("WhatsApp açılamadı: ${it.message ?: it.javaClass.simpleName}") }
                     }
-                ) { Text("WhatsApp", fontSize = OptikTextSize.micro) }
-                OutlinedButton(
+                ) { Text("WhatsApp", style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+                ProductSecondaryButton(
                     modifier = Modifier.weight(1f),
                     enabled = ready,
-                    shape = OptikShape.sm,
                     onClick = {
                         openSms(context, phone, message)
                             .onSuccess { onStatus("SMS ekranı açıldı: ${row.studentName}") }
                             .onFailure { onStatus("SMS açılamadı: ${it.message ?: it.javaClass.simpleName}") }
                     }
-                ) { Text("SMS", fontSize = OptikTextSize.micro) }
-                OutlinedButton(
+                ) { Text("SMS", style = MaterialTheme.typography.labelLarge) }
+                ProductSecondaryButton(
                     modifier = Modifier.weight(1f),
-                    shape = OptikShape.sm,
                     onClick = {
                         sharePersonalPdf(context, report, row, message)
                             .onSuccess { onStatus("Kişisel PDF paylaşımı açıldı: ${row.studentName}") }
                             .onFailure { onStatus("PDF paylaşılamadı: ${it.message ?: it.javaClass.simpleName}") }
                     }
-                ) { Text("PDF", fontSize = OptikTextSize.micro) }
+                ) { Text("PDF", style = MaterialTheme.typography.labelLarge) }
             }
         }
     }

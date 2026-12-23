@@ -3,20 +3,28 @@ package com.okulyonetim.optikokuyucu.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,13 +33,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerDocument
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerFormTransfer
@@ -46,12 +50,12 @@ import com.okulyonetim.optikokuyucu.school.SchoolContentAccess
 import com.okulyonetim.optikokuyucu.school.SchoolFormOwnershipStore
 import com.okulyonetim.optikokuyucu.school.SchoolPortalManager
 import com.okulyonetim.optikokuyucu.settings.ReadyTemplateVisibilityRepository
+import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 
 private enum class FormLibraryFilter { ALL, READY, SAVED }
 private data class PendingReadyDelete(val name: String, val key: String)
@@ -59,7 +63,8 @@ private data class PendingReadyDelete(val name: String, val key: String)
 @Composable
 fun ActiveTemplateScreen(
     onBack: () -> Unit,
-    onCreateForm: () -> Unit = {}
+    onCreateForm: () -> Unit = {},
+    rootTab: Boolean = false
 ) {
     val context = LocalContext.current
     val feedback = LocalAppFeedback.current
@@ -243,94 +248,39 @@ fun ActiveTemplateScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         ProductTopBar(
-            title = "Optik Formlar",
-            leadingText = "‹",
-            onLeadingClick = onBack,
-            actionText = "↻",
-            includeStatusBarPadding = false,
-            onActionClick = {
-                scope.launch {
-                    runCatching { withContext(Dispatchers.IO) { manager.syncTemplates() } }
-                    refreshForms()
-                    feedback.info(status)
+            title = "Formlar",
+            onBack = onBack.takeUnless { rootTab },
+            actions = {
+                ProductBarAction(Icons.Rounded.UploadFile, "Form dosyası al") {
+                    importLauncher.launch(arrayOf(DesignerFormTransfer.MIME_TYPE, "application/*"))
                 }
+                ProductBarAction(Icons.Rounded.Refresh, "Yenile") {
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { manager.syncTemplates() } }
+                        refreshForms()
+                        feedback.info(status)
+                    }
+                }
+                if (rootTab) ProductThemeToggle()
             }
         )
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = OptikSpacing.page, end = OptikSpacing.page, bottom = OptikSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)
         ) {
-            item { Spacer(Modifier.height(2.dp)) }
-
-            if (profile != null) {
-                item {
-                    Text(
-                        if (profile.admin) "Admin · tüm kurum formları" else "${profile.displayName} · kendi ve ortak formlar",
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
             item {
-                ProductMetricStrip(
-                    metrics = listOf(
-                        "Toplam" to totalCount.toString(),
-                        "Hazır" to readyCount.toString(),
-                        "Kayıtlı" to savedDocuments.size.toString()
-                    )
-                )
-            }
-
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                Column(
+                    modifier = Modifier.padding(bottom = OptikSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
                 ) {
-                    Button(
-                        modifier = Modifier.weight(1f),
-                        onClick = onCreateForm,
-                        shape = OptikShape.md
-                    ) {
-                        Text("＋ Yeni Form", fontSize = OptikTextSize.small, fontWeight = FontWeight.SemiBold)
-                    }
-                    OutlinedButton(
-                        modifier = Modifier.weight(1f),
-                        onClick = { importLauncher.launch(arrayOf(DesignerFormTransfer.MIME_TYPE, "application/*")) },
-                        shape = OptikShape.md
-                    ) {
-                        Text("⇩ İçe Aktar", fontSize = OptikTextSize.small, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-
-            item {
-                ProductSearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = "Form veya sahibi ara"
-                )
-            }
-
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item {
-                        ProductFilterPill("Tümü", totalCount, filter == FormLibraryFilter.ALL) {
-                            filter = FormLibraryFilter.ALL
-                        }
-                    }
-                    item {
-                        ProductFilterPill("Hazır", readyCount, filter == FormLibraryFilter.READY) {
-                            filter = FormLibraryFilter.READY
-                        }
-                    }
-                    item {
-                        ProductFilterPill("Kurum", savedDocuments.size, filter == FormLibraryFilter.SAVED) {
-                            filter = FormLibraryFilter.SAVED
-                        }
+                    ProductPrimaryButton("Yeni form", onCreateForm, Modifier.fillMaxWidth(), Icons.Rounded.Add)
+                    ProductSearchField(value = query, onValueChange = { query = it }, placeholder = "Form veya sahibi ara")
+                    Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+                        ProductFilterPill("Tümü", totalCount, filter == FormLibraryFilter.ALL) { filter = FormLibraryFilter.ALL }
+                        ProductFilterPill("Hazır", readyCount, filter == FormLibraryFilter.READY) { filter = FormLibraryFilter.READY }
+                        ProductFilterPill("Kurum", savedDocuments.size, filter == FormLibraryFilter.SAVED) { filter = FormLibraryFilter.SAVED }
                     }
                 }
             }
@@ -344,24 +294,22 @@ fun ActiveTemplateScreen(
                             status = "Silinen hazır formlar geri getirildi."
                         }
                     ) {
-                        Text("Silinen hazır formları geri getir", fontSize = OptikTextSize.micro)
+                        Text("Silinen hazır formları geri getir")
                     }
                 }
             }
 
             if (defaultVisible || visibleStarters.isNotEmpty()) {
-                item { FormSectionTitle("Hazır Şablonlar") }
+                item { ProductSectionTitle("Hazır formlar", Modifier.padding(bottom = OptikSpacing.sm)) }
             }
 
+            val readyRows = visibleStarters.size + if (defaultVisible) 1 else 0
             if (defaultVisible) {
                 item {
-                    TemplateLibraryCard(
+                    FormRow(
                         name = ActiveOmrTemplateDefaults.displayName,
-                        subtitle = "20 soru · öğrenci no · A/B kitapçık",
-                        detail = "Güvenli varsayılan form",
-                        selected = resolved.selection == ActiveOmrTemplateDefaults.selection,
-                        badge = "HAZIR",
-                        onSelect = { choose(ActiveOmrTemplateDefaults.selection, ActiveOmrTemplateDefaults.displayName) },
+                        detail = "Her sınavda kullanılabilen varsayılan form",
+                        shape = OptikShape.segment(0, readyRows),
                         onDelete = {
                             requestReadyDelete(
                                 ActiveOmrTemplateDefaults.displayName,
@@ -373,69 +321,50 @@ fun ActiveTemplateScreen(
                 }
             }
 
-            items(visibleStarters, key = { "starter-${it.id}-${it.version}" }) { document ->
-                val selection = documentSelection(document)
+            itemsIndexed(visibleStarters, key = { _, it -> "starter-${it.id}-${it.version}" }) { index, document ->
                 val key = ReadyTemplateVisibilityRepository.starterKey(document.id, document.version)
-                TemplateLibraryCard(
+                FormRow(
                     name = document.name,
-                    subtitle = "${document.id} · v${document.version}",
-                    detail = "Hazır form · düzenleme kopya oluşturur",
-                    selected = resolved.selection == selection,
-                    badge = "HAZIR",
-                    onSelect = { choose(selection, document.name) },
+                    detail = "Düzenlersen kopyası oluşur",
+                    shape = OptikShape.segment(index + if (defaultVisible) 1 else 0, readyRows),
                     onPreview = { openDocument(document, DesignerLibraryOpenMode.PREVIEW) },
                     onEdit = { openDocument(document, DesignerLibraryOpenMode.EDIT) },
-                    onDelete = { requestReadyDelete(document.name, key, selection) }
+                    onDelete = { requestReadyDelete(document.name, key, documentSelection(document)) }
                 )
             }
 
             if (visibleSaved.isNotEmpty() || (filter != FormLibraryFilter.READY && savedDocuments.isEmpty())) {
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FormSectionTitle("Kurum Formları")
-                        if (savedDocuments.isNotEmpty()) {
-                            TextButton(onClick = { refreshForms("Kayıtlı formlar yenilendi.") }) {
-                                Text("Yenile", fontSize = OptikTextSize.micro)
-                            }
+                    ProductSectionTitle(
+                        "Kurum formları",
+                        Modifier.padding(top = OptikSpacing.lg, bottom = OptikSpacing.sm),
+                        supporting = when {
+                            profile == null -> null
+                            profile.admin -> "Kurumdaki bütün formlar"
+                            else -> "Senin formların ve paylaşılanlar"
                         }
-                    }
-                }
-            }
-
-            if (filter != FormLibraryFilter.READY && savedDocuments.isEmpty() && normalizedQuery.isBlank()) {
-                item {
-                    ProductEmptyState(
-                        title = "Henüz kurum formu yok",
-                        body = "Yeni Form ile kendi optik formunuzu hazırlayabilirsiniz."
                     )
                 }
             }
 
-            items(visibleSaved, key = { "saved-${it.id}-${it.version}" }) { document ->
-                val selection = documentSelection(document)
+            if (filter != FormLibraryFilter.READY && savedDocuments.isEmpty() && normalizedQuery.isBlank()) {
+                item { ProductEmptyState("Henüz kendi formun yok", "Yeni form düğmesiyle okuluna uygun bir form hazırla.") }
+            }
+
+            itemsIndexed(visibleSaved, key = { _, it -> "saved-${it.id}-${it.version}" }) { index, document ->
                 val ownership = ownershipStore.ownership(document)
                 val canModify = profile?.let { SchoolContentAccess.canModifyForm(ownership, it) } ?: true
                 val isPublic = ownership?.isPublic == true
-                val ownerLabel = when {
+                val owner = when {
                     ownership?.ownerName?.isNotBlank() == true -> ownership.ownerName
                     ownership?.ownerUid?.isNotBlank() == true -> "Başka kullanıcı"
-                    else -> "Eski yerel form"
+                    else -> "Bu telefonda hazırlandı"
                 }
-                TemplateLibraryCard(
+                FormRow(
                     name = document.name,
-                    subtitle = "${document.id} · v${document.version}",
-                    detail = "$ownerLabel · ${if (isPublic) "Herkese açık" else if (canModify) "Size ait" else "Özel"}",
-                    selected = resolved.selection == selection,
-                    badge = when {
-                        isPublic -> "HERKESE AÇIK"
-                        canModify -> "SİZİN"
-                        else -> "KORUMALI"
-                    },
-                    onSelect = { choose(selection, document.name) },
+                    detail = if (isPublic) "$owner, herkese açık" else owner,
+                    shape = OptikShape.segment(index, visibleSaved.size),
+                    locked = !canModify,
                     onPreview = { openDocument(document, DesignerLibraryOpenMode.PREVIEW) },
                     onEdit = if (canModify) ({ openDocument(document, DesignerLibraryOpenMode.EDIT) }) else null,
                     onExport = if (canModify) ({ exportDocument(document) }) else null,
@@ -449,22 +378,12 @@ fun ActiveTemplateScreen(
                 item {
                     ProductEmptyState(
                         title = "Form bulunamadı",
-                        body = "Arama metnini veya form filtresini değiştirin."
+                        body = "Aramayı veya seçimi değiştir."
                     )
                 }
             }
 
-            if (status.isNotBlank()) {
-                item {
-                    Text(
-                        status,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = OptikTextSize.micro
-                    )
-                }
-            }
-
-            item { Spacer(Modifier.height(10.dp)) }
+            if (status.isNotBlank()) item { ProductNotice(status, Modifier.padding(top = OptikSpacing.md)) }
         }
     }
 
@@ -521,73 +440,13 @@ fun ActiveTemplateScreen(
     }
 }
 
+/** Form satırı: dokununca önizleme açılır, diğer işlemler menüdedir. */
 @Composable
-private fun ActiveFormSummary(
+private fun FormRow(
     name: String,
-    questionCount: Int,
-    markGridCount: Int,
-    version: Int,
-    fellBackToDefault: Boolean
-) {
-    ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ProductInitialBadge("✓")
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
-            ) {
-                Text(
-                    "Aktif Form",
-                    fontSize = OptikTextSize.micro,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    name,
-                    fontSize = OptikTextSize.body,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    "$questionCount soru · $markGridCount bilgi alanı · v$version",
-                    fontSize = OptikTextSize.micro,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (fellBackToDefault) {
-                    Text(
-                        "Önceki seçim bulunamadı; varsayılan form kullanılıyor.",
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
-                }
-            }
-            ProductStatusBadge("AKTİF", ProductBadgeTone.GREEN)
-        }
-    }
-}
-
-@Composable
-private fun FormSectionTitle(title: String) {
-    Text(
-        text = title,
-        fontSize = OptikTextSize.body,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onBackground
-    )
-}
-
-@Composable
-private fun TemplateLibraryCard(
-    name: String,
-    subtitle: String,
     detail: String,
-    selected: Boolean,
-    badge: String,
-    onSelect: () -> Unit,
+    shape: Shape,
+    locked: Boolean = false,
     onPreview: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
     onExport: (() -> Unit)? = null,
@@ -595,111 +454,39 @@ private fun TemplateLibraryCard(
     onTogglePublic: (() -> Unit)? = null,
     public: Boolean = false
 ) {
-    ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ProductInitialBadge(
-                    text = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "F"
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                ) {
-                    Text(
-                        name,
-                        fontSize = OptikTextSize.body,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        subtitle,
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        detail,
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                ProductStatusBadge(
-                    text = badge,
-                    tone = ProductBadgeTone.NEUTRAL
-                )
-            }
-
-            if (onPreview != null || onEdit != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (onPreview != null) {
-                        OutlinedButton(
-                            modifier = Modifier.height(34.dp),
-                            shape = OptikShape.sm,
-                            onClick = onPreview
-                        ) { Text("Önizle", fontSize = OptikTextSize.micro) }
-                    }
-                    if (onEdit != null) {
-                        OutlinedButton(
-                            modifier = Modifier.height(34.dp),
-                            shape = OptikShape.sm,
-                            onClick = onEdit
-                        ) { Text("Düzenle", fontSize = OptikTextSize.micro) }
-                    }
-                    Spacer(Modifier.weight(1f))
-                }
-            }
-
-            if (onExport != null || onDelete != null || onTogglePublic != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (onExport != null) {
-                        OutlinedButton(
-                            modifier = Modifier.height(34.dp),
-                            shape = OptikShape.sm,
-                            onClick = onExport
-                        ) { Text("Dışa Aktar", fontSize = OptikTextSize.micro) }
-                    }
-                    if (onTogglePublic != null) {
-                        OutlinedButton(
-                            modifier = Modifier.height(34.dp),
-                            shape = OptikShape.sm,
-                            onClick = onTogglePublic
-                        ) {
-                            Text(if (public) "Özel Yap" else "Herkese Aç", fontSize = OptikTextSize.micro)
+    var open by remember { mutableStateOf(false) }
+    fun run(action: () -> Unit): () -> Unit = {
+        open = false
+        action()
+    }
+    ProductListRow(
+        title = name,
+        supporting = detail,
+        shape = shape,
+        titleMaxLines = 2,
+        onClick = onPreview,
+        leading = { ProductIconBadge(if (locked) Icons.Rounded.Lock else Icons.Rounded.RadioButtonChecked) },
+        trailing = {
+            if (onEdit != null || onExport != null || onDelete != null || onTogglePublic != null) {
+                Box {
+                    ProductBarAction(Icons.Rounded.MoreVert, "Form seçenekleri") { open = true }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = OptikShape.md) {
+                        onPreview?.let { ProductMenuItem("Önizle", Icons.Rounded.Visibility, onClick = run(it)) }
+                        onEdit?.let { ProductMenuItem("Düzenle", Icons.Rounded.Edit, onClick = run(it)) }
+                        onExport?.let { ProductMenuItem("Dosya olarak kaydet", Icons.Rounded.Download, onClick = run(it)) }
+                        onTogglePublic?.let {
+                            ProductMenuItem(
+                                if (public) "Özel yap" else "Herkese aç",
+                                if (public) Icons.Rounded.Lock else Icons.Rounded.Public,
+                                onClick = run(it)
+                            )
                         }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (onDelete != null) {
-                        OutlinedButton(
-                            modifier = Modifier.height(34.dp),
-                            shape = OptikShape.sm,
-                            onClick = onDelete
-                        ) {
-                            Text("Sil", color = MaterialTheme.colorScheme.error, fontSize = OptikTextSize.micro)
-                        }
+                        onDelete?.let { ProductMenuItem("Sil", Icons.Rounded.DeleteOutline, destructive = true, onClick = run(it)) }
                     }
                 }
             }
         }
-    }
+    )
 }
 
 private fun documentSelection(document: DesignerDocument): ActiveTemplateSelection = ActiveTemplateSelection(

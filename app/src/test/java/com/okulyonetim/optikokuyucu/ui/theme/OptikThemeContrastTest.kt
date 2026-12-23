@@ -2,7 +2,7 @@ package com.okulyonetim.optikokuyucu.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
-import org.junit.Assert.assertEquals
+import androidx.compose.ui.graphics.compositeOver
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
@@ -113,37 +113,32 @@ class OptikThemeContrastTest {
     }
 
     @Test
-    fun `hero gradient ends carry white text`() {
-        listOf(
-            OptikPalette.HeroLightStart,
-            OptikPalette.HeroLightEnd,
-            OptikPalette.HeroDarkStart,
-            OptikPalette.HeroDarkEnd
-        ).forEach { end -> assertText("hero uç noktası", OptikLightExtendedColors.onHero, end) }
-    }
-
-    @Test
-    fun `accent fills carry white text and tones stay visible on light and dark surfaces`() {
-        val lightScheme = optikLightColorScheme()
-        val darkScheme = optikDarkColorScheme()
-        val seen = HashSet<Color>()
-        // Paletteki her rengi yakalayacak kadar çok farklı tohumdan örnekle.
-        (0 until 400).map { OptikAccents.forSeed("tohum-$it") }.forEach { accent ->
-            if (!seen.add(accent.start)) return@forEach
-            assertText("vurgu başlangıç", Color.White, accent.start)
-            assertText("vurgu bitiş", Color.White, accent.end)
-            assertText("vurgu tonu/açık yüzey", accent.tone, lightScheme.surface, 3.0)
-            assertText("vurgu tonu/açık zemin", accent.tone, lightScheme.background, 3.0)
-            assertText("vurgu tonu/koyu yüzey", accent.tone, darkScheme.surface, 3.0)
-            assertText("vurgu tonu/koyu zemin", accent.tone, darkScheme.background, 3.0)
+    fun `highlight button keeps dark text in both modes`() {
+        listOf("açık" to OptikLightExtendedColors, "koyu" to OptikDarkExtendedColors).forEach { (mode, e) ->
+            assertText("$mode vurgu düğmesi", e.onHighlight, e.highlight)
+            assertTrue("$mode vurgu dolgusunda yazı koyu olmalı", luminance(e.onHighlight) < luminance(e.highlight))
         }
-        assertEquals("beş vurgu rengi de denenmeli", 5, seen.size)
     }
 
     @Test
-    fun `accent choice is stable for the same text`() {
-        val first = OptikAccents.forSeed("  Ayşe Yılmaz ")
-        val second = OptikAccents.forSeed("AYŞE YILMAZ")
-        assertTrue(first.tone == second.tone && first.start == second.start)
+    fun `text stays readable on quiet fills`() {
+        // ProductUi.quietFill: metin renginin saydamı; hem yaprakta hem sayfa zemininde kullanılır.
+        listOf(Triple("açık", optikLightColorScheme(), 0.06f), Triple("koyu", optikDarkColorScheme(), 0.10f)).forEach { (mode, c, alpha) ->
+            listOf(c.surface, c.background).forEach { base ->
+                val fill = c.onSurface.copy(alpha = alpha).compositeOver(base)
+                assertText("$mode metin/sessiz dolgu", c.onSurface, fill)
+                assertText("$mode ikincil metin/sessiz dolgu", c.onSurfaceVariant, fill)
+            }
+        }
+    }
+
+    @Test
+    fun `camera panel text is readable whatever is behind it`() {
+        listOf(Color.White, Color.Black).forEach { scene ->
+            val panel = OptikOverlay.panel.compositeOver(scene)
+            assertText("panel yazısı", OptikOverlay.panelContent, panel)
+            assertText("panel ikincil yazısı", OptikOverlay.panelMuted, panel)
+            assertText("panel uyarısı", OptikOverlay.trackingAccent, panel)
+        }
     }
 }

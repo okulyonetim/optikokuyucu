@@ -8,11 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,12 +24,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.backup.DeviceBackupService
 import com.okulyonetim.optikokuyucu.backup.RestoreSummary
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -76,36 +76,33 @@ fun BackupSettingsCard() {
         }) { summary ->
             lastBackupMs = System.currentTimeMillis()
             prefs.edit().putLong(KEY_LAST_BACKUP, lastBackupMs).apply()
-            feedback.success("Yedek alındı · ${summary.exams} sınav · ${summary.papers} kağıt · ${summary.students} öğrenci")
+            feedback.success("Yedek alındı: ${summary.exams} sınav, ${summary.papers} kağıt, ${summary.students} öğrenci")
         }
     }
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
 
     ProductSettingsSection(
         title = "Yedekleme",
-        description = "Okul Yönetim'e yalnız sonuçlar gönderilir. Kağıt taramaları, cevap anahtarları ve formlar için bu telefondan yedek alın.",
-        accentColor = MaterialTheme.colorScheme.primary
+        description = "Okul Yönetim'e yalnız sonuçlar gider. Kağıt taramaları, cevap anahtarları ve formlar bu telefondadır."
     ) {
         Text(
-            if (lastBackupMs == 0L) "Henüz yedek alınmadı." else "Son yedek: ${formatDate(lastBackupMs)}",
-            fontSize = OptikTextSize.small,
-            fontWeight = FontWeight.SemiBold
+            if (lastBackupMs == 0L) "Henüz yedek alınmadı" else "Son yedek ${formatDate(lastBackupMs)}",
+            style = MaterialTheme.typography.titleSmall
         )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
             Button(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                 onClick = { createLauncher.launch("optik-yedek-${LocalDate.now()}.zip") },
-                shape = OptikShape.md
-            ) { Text("Yedek Al") }
-            OutlinedButton(
+                shape = OptikShape.sm
+            ) { Text("Yedek al", style = MaterialTheme.typography.labelLarge) }
+            ProductSecondaryButton(
                 modifier = Modifier.weight(1f),
-                onClick = { openLauncher.launch(arrayOf(ZIP, "application/octet-stream", "application/x-zip-compressed")) },
-                shape = OptikShape.md
-            ) { Text("Geri Yükle") }
+                onClick = { openLauncher.launch(arrayOf(ZIP, "application/octet-stream", "application/x-zip-compressed")) }
+            ) { Text("Geri yükle", style = MaterialTheme.typography.labelLarge) }
         }
         Text(
-            "Yedek dosyası öğrenci adlarını ve kağıtlarını içerir. Yalnız sizin erişebildiğiniz bir yerde saklayın.",
-            fontSize = OptikTextSize.micro,
+            "Yedek dosyasında öğrenci adları ve kağıtları bulunur; yalnız senin erişebildiğin bir yerde sakla.",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -148,7 +145,7 @@ fun BackupSettingsCard() {
                         requireNotNull(context.contentResolver.openInputStream(uri)) { "Dosya açılamadı." }
                             .use { input -> service.restore(input, ::report) }
                     }) { restored = it }
-                }) { Text("Geri Yükle") }
+                }) { Text("Geri yükle") }
             },
             dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Vazgeç") } }
         )

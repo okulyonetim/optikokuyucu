@@ -6,25 +6,38 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Assignment
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Pin
+import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,7 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerAlignment
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerAreaCatalog
@@ -69,6 +82,7 @@ import com.okulyonetim.optikokuyucu.omr.designer.SingleChoiceComponent
 import com.okulyonetim.optikokuyucu.school.SchoolPortalManager
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -278,7 +292,7 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
         }
         editor.edit(arranged)
         selection = emptyList()
-        status = "Alanlar yeniden yerleştirildi. Beğenmezseniz Geri Al'a dokunun."
+        status = "Alanlar yeniden yerleştirildi. Beğenmezsen geri al."
         feedback.success(status)
     }
 
@@ -506,7 +520,7 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
         val count = selection.size
         editor.edit(DesignerItems.delete(document, selection))
         selection = emptyList()
-        status = (if (count == 1) "Öğe silindi." else "$count öğe silindi.") + " Geri Al ile döndürebilirsiniz."
+        status = (if (count == 1) "Öğe silindi." else "$count öğe silindi.") + " Geri alabilirsin."
         feedback.success(status)
     }
 
@@ -522,7 +536,7 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
             .background(MaterialTheme.colorScheme.background)
     ) {
         EditorTopBar(
-            title = if (openRequest == null) "Yeni Optik Form" else "Optik Formu Düzenle",
+            title = if (openRequest == null) "Yeni form" else "Formu düzenle",
             onBack = onBack,
             onSave = ::saveDocument
         )
@@ -530,8 +544,8 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState(), enabled = !workspaceDirectDragActive)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(start = OptikSpacing.page, end = OptikSpacing.page, bottom = OptikSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
         ) {
             FormInformationCard(
                 formName,
@@ -604,22 +618,12 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
                     applyCandidate(candidate, listOf(selected), "Öğe konumu güncellendi.", notifySuccess = false)
                 }
             }
-            if (status.isNotBlank()) {
-                ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        status,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
+            if (status.isNotBlank()) ProductNotice(status)
             DesignerSelfTestCard(document = document, openCvReady = openCvReady)
             DesignerPdfExportCard(
                 document = document.copy(name = formName.trim().ifBlank { document.name }),
                 saved = storedOnce && document == baselineDocument && formName.trim() == baselineName.trim()
             )
-            Spacer(Modifier.size(4.dp))
         }
     }
 
@@ -674,38 +678,36 @@ private fun SelectionActions(
     onAlign: (DesignerAlignment) -> Unit,
     onDistribute: (DesignerDistribution) -> Unit
 ) {
-    ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    ProductPanel(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(OptikSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
+        ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                if (count == 1) {
+                    ProductBarAction(Icons.Rounded.Edit, "Düzenle", onClick = onEdit)
+                    ProductBarAction(Icons.Rounded.ContentCopy, "Kopyala", onClick = onDuplicate)
+                }
+                ProductBarAction(Icons.Rounded.DeleteOutline, "Sil", onClick = onDelete)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
                 Text(
-                    title,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
+                    if (count == 1) "Sayfaya göre hizala" else "Birbirine göre hizala",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TextButton(
-                    onClick = onDelete,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("Sil") }
-            }
-            if (count == 1) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    ProductFilterPill(label = "Düzenle", selected = true, onClick = onEdit)
-                    ProductFilterPill(label = "Kopyala", selected = false, onClick = onDuplicate)
-                }
-            }
-            Text(
-                if (count == 1) "Sayfaya göre hizala" else "Seçilenleri birbirine göre hizala",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DesignerAlignment.entries.forEach { alignment ->
-                    ProductFilterPill(label = alignment.displayName, selected = false, onClick = { onAlign(alignment) })
-                }
-                if (count >= DesignerArrangement.MIN_ITEMS_TO_DISTRIBUTE) {
-                    DesignerDistribution.entries.forEach { direction ->
-                        ProductFilterPill(label = direction.displayName, selected = false, onClick = { onDistribute(direction) })
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
+                ) {
+                    DesignerAlignment.entries.forEach { alignment ->
+                        ProductFilterPill(alignment.displayName, selected = false) { onAlign(alignment) }
+                    }
+                    if (count >= DesignerArrangement.MIN_ITEMS_TO_DISTRIBUTE) {
+                        DesignerDistribution.entries.forEach { direction ->
+                            ProductFilterPill(direction.displayName, selected = false) { onDistribute(direction) }
+                        }
                     }
                 }
             }
@@ -717,11 +719,8 @@ private fun SelectionActions(
 private fun EditorTopBar(title: String, onBack: () -> Unit, onSave: () -> Unit) {
     ProductTopBar(
         title = title,
-        leadingText = "‹",
-        onLeadingClick = onBack,
-        actionText = "Kaydet",
-        onActionClick = onSave,
-        showAutomaticBack = false
+        onBack = onBack,
+        actions = { ProductBarButton("Kaydet", onClick = onSave) }
     )
 }
 
@@ -736,28 +735,27 @@ private fun FormInformationCard(
     onOrientationChange: (DesignerPageOrientation) -> Unit
 ) {
     ProductSettingsSection(
-        title = "Form Ayarları",
-        description = "Form adı, sınav türü ve sayfa düzenini belirleyin.",
+        title = "Form",
         modifier = Modifier.fillMaxWidth()
     ) {
-        OutlinedTextField(
+        ProductTextField(
             value = formName,
             onValueChange = onFormNameChange,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Form adı *") },
+            label = { Text("Form adı") },
             singleLine = true,
             shape = OptikShape.md
         )
         DropdownField(
-            "Sınav Türü",
-            if (formSpec.examMode == DesignerExamMode.UNSPECIFIED) "Seçiniz" else formSpec.examMode.displayName,
+            "Sınav türü",
+            if (formSpec.examMode == DesignerExamMode.UNSPECIFIED) "Seç" else formSpec.examMode.displayName,
             listOf(DesignerExamMode.SINGLE_LESSON, DesignerExamMode.MULTI_LESSON),
             { it.displayName },
             onExamModeChange
         )
         if (formSpec.examMode != DesignerExamMode.UNSPECIFIED) {
             DropdownField(
-                "Deneme Türü",
+                "Deneme türü",
                 formSpec.examPreset.displayName,
                 listOf(
                     DesignerExamPreset.CUSTOM,
@@ -813,26 +811,7 @@ private fun <T> DropdownField(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                label,
-                modifier = Modifier.padding(start = 4.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            ProductCompactCard(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { expanded = true }
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(value, modifier = Modifier.weight(1f), maxLines = 1)
-                    Text("⌄", color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
+        ProductSelectField(label, value) { expanded = true }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
                 DropdownMenuItem(
@@ -855,96 +834,64 @@ private fun OpticalFormAreaHeader(
     onWizard: () -> Unit,
     onRearrange: () -> Unit
 ) {
-    ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text("Tasarım Alanı", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (isEmpty) "Dersleri ve soru sayılarını yazın, form kendiliğinden hazırlansın. İsterseniz alanları tek tek de ekleyebilirsiniz."
-                else "Alan ekleyin, seçin ve taşıyın.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                ProductFilterPill(label = "Form Sihirbazı", selected = isEmpty, onClick = onWizard)
-                ProductFilterPill(label = "Alan Ekle", selected = !isEmpty, onClick = onAdd)
-                if (!isEmpty) ProductFilterPill(label = "Yeniden Yerleştir", selected = false, onClick = onRearrange)
+    if (isEmpty) {
+        ProductSettingsSection("Nasıl başlamak istersin?", "Sihirbaz dersleri ve soru sayılarını sorar, formu kendisi yerleştirir.") {
+            ProductPrimaryButton("Form sihirbazı", onWizard, Modifier.fillMaxWidth(), Icons.Rounded.AutoFixHigh)
+            ProductSecondaryButton(modifier = Modifier.fillMaxWidth(), onClick = onAdd) {
+                Text("Alanları kendim ekleyeceğim", style = MaterialTheme.typography.labelLarge)
             }
         }
+        return
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
+    ) {
+        EditorAction(Icons.Rounded.Add, "Alan ekle", onAdd)
+        EditorAction(Icons.Rounded.AutoAwesomeMosaic, "Yeniden diz", onRearrange)
+        EditorAction(Icons.Rounded.AutoFixHigh, "Sihirbaz", onWizard)
+    }
+}
+
+@Composable
+private fun EditorAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    ProductSecondaryButton(onClick = onClick, contentPadding = PaddingValues(horizontal = OptikSpacing.md, vertical = OptikSpacing.sm)) {
+        Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(20.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OpticalFormAreaPicker(onDismiss: () -> Unit, onSelected: (DesignerAreaKind) -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Alan Ekle", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Forma eklemek istediğiniz alan türünü seçin.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+    ProductActionSheet(title = "Alan ekle", onDismiss = onDismiss) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
             DesignerAreaCatalog.sections.forEach { section ->
                 Text(
                     section.title,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(start = OptikSpacing.xl, end = OptikSpacing.xl, top = OptikSpacing.md, bottom = OptikSpacing.xs),
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 section.kinds.forEach { kind ->
-                    ProductCompactCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { onSelected(kind) }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                modifier = Modifier.size(36.dp),
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.primary
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(areaKindSymbol(kind), fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Text(kind.displayName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                            Text("›", color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
+                    ProductSheetAction(areaKindIcon(kind), kind.displayName, onClick = { onSelected(kind) })
                 }
             }
-            Spacer(Modifier.size(14.dp))
         }
     }
 }
 
-private fun areaKindSymbol(kind: DesignerAreaKind): String = when (kind) {
-    DesignerAreaKind.NUMBER -> "123"
-    DesignerAreaKind.ANSWERS -> "AB"
-    DesignerAreaKind.BOOKLET -> "A/B"
-    DesignerAreaKind.STUDENT_NAME -> "AD"
-    DesignerAreaKind.STUDENT_CLASS -> "SNF"
-    DesignerAreaKind.STUDENT_NUMBER_TEXT -> "NO"
-    DesignerAreaKind.EXAM_NAME -> "S"
-    DesignerAreaKind.SCHOOL_NAME -> "O"
-    DesignerAreaKind.DESCRIPTION -> "T"
-    DesignerAreaKind.IMAGE -> "▧"
+private fun areaKindIcon(kind: DesignerAreaKind): ImageVector = when (kind) {
+    DesignerAreaKind.NUMBER -> Icons.Rounded.Pin
+    DesignerAreaKind.ANSWERS -> Icons.Rounded.RadioButtonChecked
+    DesignerAreaKind.BOOKLET -> Icons.Rounded.AutoStories
+    DesignerAreaKind.STUDENT_NAME -> Icons.Rounded.Person
+    DesignerAreaKind.STUDENT_CLASS -> Icons.Rounded.Groups
+    DesignerAreaKind.STUDENT_NUMBER_TEXT -> Icons.Rounded.Badge
+    DesignerAreaKind.EXAM_NAME -> Icons.AutoMirrored.Rounded.Assignment
+    DesignerAreaKind.SCHOOL_NAME -> Icons.Rounded.School
+    DesignerAreaKind.DESCRIPTION -> Icons.Rounded.TextFields
+    DesignerAreaKind.IMAGE -> Icons.Rounded.Image
 }
 
 internal fun fittingPageHint(page: Pair<DesignerPaperSize, DesignerPageOrientation>?): String =
@@ -954,7 +901,7 @@ internal fun fittingPageHint(page: Pair<DesignerPaperSize, DesignerPageOrientati
 /** Says plainly why the version number moved; otherwise a "v2" looks like a mistake. */
 internal fun formSavedMessage(stored: DesignerDocument, previousVersion: Int): String =
     if (stored.version == previousVersion) {
-        "Kaydedildi · v${stored.version}"
+        "Kaydedildi (sürüm ${stored.version})"
     } else {
         "Yeni sürüm olarak kaydedildi · v${stored.version}. Önceki sürümle basılan kağıtlar ve açılan sınavlar v$previousVersion ile okunmaya devam eder."
     }

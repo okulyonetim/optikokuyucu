@@ -13,12 +13,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.okulyonetim.optikokuyucu.R
-import kotlinx.coroutines.delay
 import com.okulyonetim.optikokuyucu.ui.theme.OptikBrand
+import kotlinx.coroutines.delay
 
 /**
  * Static, aspect-ratio-safe startup artwork.

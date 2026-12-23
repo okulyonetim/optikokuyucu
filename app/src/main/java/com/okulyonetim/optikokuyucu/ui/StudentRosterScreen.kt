@@ -1,10 +1,12 @@
 package com.okulyonetim.optikokuyucu.ui
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,15 +17,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.PersonAddAlt1
+import androidx.compose.material.icons.rounded.PersonRemove
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,8 +44,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -65,6 +73,7 @@ import com.okulyonetim.optikokuyucu.student.StudentRosterEntry
 import com.okulyonetim.optikokuyucu.student.StudentSchoolIdentity
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -213,6 +222,7 @@ fun StudentRosterScreen(
     var guardianName by remember { mutableStateOf("") }
     var guardianPhone by remember { mutableStateOf("") }
     var optionsExpanded by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
 
     var manualStudentOpen by remember { mutableStateOf(false) }
     var studentNumberText by remember { mutableStateOf("") }
@@ -318,23 +328,20 @@ fun StudentRosterScreen(
 
     importPreview?.let { preview ->
         AlertDialog(
-            shape = OptikShape.xl,
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
             onDismissRequest = { importPreview = null },
-            title = { Text("$importSourceLabel Önizleme") },
+            title = { Text("Bulunan öğrenciler") },
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("${preview.students.size} öğrenci · ${preview.classCounts.size} sınıf", fontWeight = FontWeight.SemiBold)
-                    preview.classCounts.forEach { (className, count) -> Text("$className · $count öğrenci") }
+                    Text("${preview.classCounts.size} sınıfta ${preview.students.size} öğrenci", style = MaterialTheme.typography.titleSmall)
+                    preview.classCounts.forEach { (className, count) -> Text("$className: $count öğrenci") }
                     Spacer(Modifier.height(4.dp))
-                    Text("Öğrenciler", fontWeight = FontWeight.SemiBold)
+                    Text("Öğrenciler", style = MaterialTheme.typography.titleSmall)
                     preview.students.forEach { student ->
-                        val school = student.schoolName.takeIf(String::isNotBlank)?.let { "$it · " }.orEmpty()
-                        Text("$school${student.className} · No ${student.studentNumber} · ${student.fullName}", fontSize = OptikTextSize.small)
+                        val school = student.schoolName.takeIf(String::isNotBlank)?.let { "$it, " }.orEmpty()
+                        Text("$school${student.className}  ${student.studentNumber}  ${student.fullName}", style = MaterialTheme.typography.bodySmall)
                     }
                     Text(
                         "PDF veli adı veya telefon içermiyorsa mevcut veli bilgileri korunur; yeni öğrencilerde boş bırakılır.",
@@ -356,8 +363,8 @@ fun StudentRosterScreen(
                         }.onSuccess { summary ->
                             refreshRoster()
                             importPreview = null
-                            status = "İçe aktarma tamamlandı · ${summary.inserted} yeni · ${summary.updated} güncellendi · ${summary.unchanged} değişmedi"
-                            feedback.success("Öğrenciler içe aktarıldı · ${summary.inserted} yeni · ${summary.updated} güncellendi")
+                            status = "İçe aktarma tamamlandı, ${summary.inserted} yeni, ${summary.updated} güncellendi, ${summary.unchanged} değişmedi"
+                            feedback.success("Öğrenciler içe aktarıldı, ${summary.inserted} yeni, ${summary.updated} güncellendi")
                         }.onFailure { error ->
                             status = "Kaydedilemedi: ${error.message ?: error.javaClass.simpleName}"
                             feedback.error(status)
@@ -371,39 +378,36 @@ fun StudentRosterScreen(
 
     if (manualStudentOpen) {
         AlertDialog(
-            shape = OptikShape.xl,
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
             onDismissRequest = { manualStudentOpen = false },
-            title = { Text("Manuel Öğrenci Ekle") },
+            title = { Text("Öğrenci ekle") },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
+                    ProductTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = studentNumberText,
                         onValueChange = { studentNumberText = it.filter(Char::isDigit).take(12) },
-                        label = { Text("Öğrenci No") },
+                        label = { Text("Öğrenci numarası") },
                         singleLine = true
                     )
-                    OutlinedTextField(
+                    ProductTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = studentNameText,
                         onValueChange = { studentNameText = it },
-                        label = { Text("Ad Soyad") },
+                        label = { Text("Ad soyad") },
                         singleLine = true
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                        ProductTextField(
                             modifier = Modifier.weight(1f),
                             value = studentGradeText,
                             onValueChange = { studentGradeText = it.filter(Char::isDigit).take(2) },
                             label = { Text("Sınıf") },
                             singleLine = true
                         )
-                        OutlinedTextField(
+                        ProductTextField(
                             modifier = Modifier.weight(1f),
                             value = studentBranchText,
                             onValueChange = { studentBranchText = it.take(20) },
@@ -412,29 +416,27 @@ fun StudentRosterScreen(
                         )
                     }
                     Text("Cinsiyet", fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (studentGender == StudentGender.GIRL) {
-                            FilledTonalButton(onClick = { studentGender = StudentGender.GIRL }) { Text("Kız") }
-                        } else OutlinedButton(onClick = { studentGender = StudentGender.GIRL }) { Text("Kız") }
-                        if (studentGender == StudentGender.BOY) {
-                            FilledTonalButton(onClick = { studentGender = StudentGender.BOY }) { Text("Erkek") }
-                        } else OutlinedButton(onClick = { studentGender = StudentGender.BOY }) { Text("Erkek") }
-                        if (studentGender == StudentGender.UNKNOWN) {
-                            FilledTonalButton(onClick = { studentGender = StudentGender.UNKNOWN }) { Text("—") }
-                        } else OutlinedButton(onClick = { studentGender = StudentGender.UNKNOWN }) { Text("—") }
-                    }
-                    OutlinedTextField(
+                    ProductSegmentedChoice(
+                        options = listOf(
+                            StudentGender.GIRL to "Kız",
+                            StudentGender.BOY to "Erkek",
+                            StudentGender.UNKNOWN to "Belirsiz"
+                        ),
+                        selected = studentGender,
+                        onSelect = { studentGender = it }
+                    )
+                    ProductTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = studentGuardianText,
                         onValueChange = { studentGuardianText = it },
-                        label = { Text("Veli Ad Soyad") },
+                        label = { Text("Veli adı soyadı") },
                         singleLine = true
                     )
-                    OutlinedTextField(
+                    ProductTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = studentPhoneText,
                         onValueChange = { studentPhoneText = it },
-                        label = { Text("Veli Telefon") },
+                        label = { Text("Veli telefonu") },
                         singleLine = true
                     )
                 }
@@ -482,9 +484,6 @@ fun StudentRosterScreen(
 
     if (classManagerOpen) {
         AlertDialog(
-            shape = OptikShape.xl,
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
             onDismissRequest = { classManagerOpen = false },
             title = { Text("Sınıflar") },
             text = {
@@ -494,7 +493,7 @@ fun StudentRosterScreen(
                 ) {
                     if (classEntries.isEmpty()) Text("Henüz sınıf eklenmedi.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     classEntries.forEach { entry ->
-                        OutlinedButton(
+                        ProductSecondaryButton(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 editingClass = entry
@@ -504,10 +503,10 @@ fun StudentRosterScreen(
                                 classEditorOpen = true
                             }
                         ) {
-                            Text("${entry.className} · ${roster.count { it.className == entry.className }} öğrenci")
+                            Text("${entry.className}, ${roster.count { it.className == entry.className }} öğrenci")
                         }
                     }
-                    FilledTonalButton(
+                    ProductSecondaryButton(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             editingClass = null
@@ -516,7 +515,7 @@ fun StudentRosterScreen(
                             classManagerOpen = false
                             classEditorOpen = true
                         }
-                    ) { Text("+ Yeni Sınıf") }
+                    ) { Text("Yeni sınıf ekle") }
                 }
             },
             confirmButton = {},
@@ -526,21 +525,18 @@ fun StudentRosterScreen(
 
     if (classEditorOpen) {
         AlertDialog(
-            shape = OptikShape.xl,
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
             onDismissRequest = { classEditorOpen = false; classManagerOpen = true },
-            title = { Text(if (editingClass == null) "Sınıf Ekle" else "Sınıfı Düzenle") },
+            title = { Text(if (editingClass == null) "Sınıf ekle" else "Sınıfı düzenle") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    ProductTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = classGradeText,
                         onValueChange = { classGradeText = it.filter(Char::isDigit).take(2) },
                         label = { Text("Sınıf seviyesi") },
                         singleLine = true
                     )
-                    OutlinedTextField(
+                    ProductTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = classBranchText,
                         onValueChange = { classBranchText = it.take(20) },
@@ -620,201 +616,142 @@ fun StudentRosterScreen(
             StudentProgress.build(studentResults.map { it.exam to (it.report to it.row) })
         }
 
-        AlertDialog(
-            shape = OptikShape.xl,
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            onDismissRequest = { editing = null },
-            title = { Text(original.fullName) },
-            text = {
-                Column(
-                    modifier = Modifier.heightIn(max = 570.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        buildString {
-                            if (original.schoolName.isNotBlank()) append(original.schoolName).append(" · ")
-                            append(original.className).append(" · No ").append(original.studentNumber)
-                        }
+        BackHandler { editing = null }
+        val saveGuardian: () -> Unit = {
+            runCatching {
+                rosterRepository.save(
+                    original.copy(
+                        guardianName = guardianName,
+                        guardianPhone = guardianPhone,
+                        updatedAtEpochMs = System.currentTimeMillis()
                     )
-                    Text(
-                        when (original.gender) {
-                            StudentGender.GIRL -> "Cinsiyet: Kız"
-                            StudentGender.BOY -> "Cinsiyet: Erkek"
-                            StudentGender.UNKNOWN -> "Cinsiyet: —"
-                        },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = guardianName,
-                        onValueChange = { guardianName = it },
-                        label = { Text("Veli Ad Soyad") },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = guardianPhone,
-                        onValueChange = { guardianPhone = it },
-                        label = { Text("Veli Telefon") },
-                        singleLine = true
-                    )
+                )
+            }.onSuccess {
+                refreshRoster()
+                editing = null
+                status = "Veli bilgileri kaydedildi."
+                feedback.success(status)
+            }.onFailure { error ->
+                status = "Veli bilgileri kaydedilemedi: ${error.message ?: error.javaClass.simpleName}"
+                feedback.error(status)
+            }
+        }
+        fun exportResult(result: StudentExamResult) {
+            val config = ConfiguredExamReport(
+                report = result.report,
+                rows = listOf(result.row),
+                columns = listOf(
+                    ReportColumn.STUDENT,
+                    ReportColumn.CLASS,
+                    ReportColumn.NUMBER,
+                    ReportColumn.SCORE,
+                    ReportColumn.NET,
+                    ReportColumn.CORRECT,
+                    ReportColumn.WRONG,
+                    ReportColumn.BLANK,
+                    ReportColumn.OVERALL_RANK,
+                    ReportColumn.CLASS_RANK,
+                    ReportColumn.LESSONS
+                ),
+                orientation = ReportPageOrientation.LANDSCAPE,
+                titleSuffix = "Öğrenci Raporu"
+            )
+            runCatching {
+                ConfiguredExamReportExporter.exportPdfBytes(config, reportTypeface)
+            }.onSuccess { bytes ->
+                pendingStudentPdfBytes = bytes
+                pendingStudentPdfName = studentReportFileName(original.fullName, result.exam.name)
+                studentPdfLauncher.launch(pendingStudentPdfName)
+            }.onFailure { error ->
+                feedback.error("PDF hazırlanamadı: ${error.message ?: error.javaClass.simpleName}")
+            }
+        }
 
-                    Text(
-                        "Öğrenci Raporları",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (loadedResults == null) {
-                        Text(
-                            "Sınav sonuçları yükleniyor…",
-                            fontSize = OptikTextSize.micro,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else if (studentResults.isEmpty()) {
-                        Text(
-                            "Bu öğrenciye ait henüz sınav sonucu bulunmuyor.",
-                            fontSize = OptikTextSize.micro,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        Text(
-                            "${studentResults.size} sınav sonucu · Her sınav için optik kağıdı açabilir veya PDF raporu oluşturabilirsiniz.",
-                            fontSize = OptikTextSize.micro,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        StudentProgressChart(progressPoints)
-                        studentResults.forEach { result ->
-                            ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Text(
-                                        result.exam.name,
-                                        fontSize = OptikTextSize.small,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    val subject = result.exam.subjectName.takeIf(String::isNotBlank)
-                                    Text(
-                                        listOfNotNull(subject, result.row.className.takeIf(String::isNotBlank))
-                                            .joinToString(" · ")
-                                            .ifBlank { result.exam.schoolName },
-                                        fontSize = OptikTextSize.micro,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        "D ${result.row.correct ?: "—"} · Y ${result.row.wrong ?: "—"} · B ${result.row.blank ?: "—"} · Net ${formatStudentResultNumber(result.row.net)} · Puan ${formatStudentResultNumber(result.row.points)}",
-                                        fontSize = OptikTextSize.micro,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        "Genel sıra ${result.row.overallRank ?: "—"} · Sınıf sırası ${result.row.classRank ?: "—"}",
-                                        fontSize = OptikTextSize.micro,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                                    ) {
-                                        OutlinedButton(
-                                            modifier = Modifier.weight(1f),
-                                            onClick = {
-                                                editing = null
-                                                onOpenPaper(result.exam.id, result.row.scanRecordId)
-                                            }
-                                        ) { Text("Optik Kağıt", fontSize = OptikTextSize.micro) }
-                                        OutlinedButton(
-                                            modifier = Modifier.weight(1f),
-                                            onClick = {
-                                                val config = ConfiguredExamReport(
-                                                    report = result.report,
-                                                    rows = listOf(result.row),
-                                                    columns = listOf(
-                                                        ReportColumn.STUDENT,
-                                                        ReportColumn.CLASS,
-                                                        ReportColumn.NUMBER,
-                                                        ReportColumn.SCORE,
-                                                        ReportColumn.NET,
-                                                        ReportColumn.CORRECT,
-                                                        ReportColumn.WRONG,
-                                                        ReportColumn.BLANK,
-                                                        ReportColumn.OVERALL_RANK,
-                                                        ReportColumn.CLASS_RANK,
-                                                        ReportColumn.LESSONS
-                                                    ),
-                                                    orientation = ReportPageOrientation.LANDSCAPE,
-                                                    titleSuffix = "Öğrenci Raporu"
-                                                )
-                                                runCatching {
-                                                    ConfiguredExamReportExporter.exportPdfBytes(config, reportTypeface)
-                                                }.onSuccess { bytes ->
-                                                    pendingStudentPdfBytes = bytes
-                                                    pendingStudentPdfName = studentReportFileName(original.fullName, result.exam.name)
-                                                    studentPdfLauncher.launch(pendingStudentPdfName)
-                                                }.onFailure { error ->
-                                                    feedback.error("PDF hazırlanamadı: ${error.message ?: error.javaClass.simpleName}")
-                                                }
-                                            }
-                                        ) { Text("PDF", fontSize = OptikTextSize.micro) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
+        Column(modifier = Modifier.fillMaxSize()) {
+            ProductTopBar(
+                title = original.fullName,
+                subtitle = listOf(original.className, original.studentNumber, original.schoolName).filter(String::isNotBlank).joinToString(", "),
+                onBack = { editing = null },
+                actions = {
+                    ProductBarAction(
+                        Icons.Rounded.PersonRemove,
+                        "Bu cihazdan kaldır",
                         onClick = {
                             pendingDeleteStudent = original
                             editing = null
                         }
-                    ) {
-                        Text("Bu Cihazdan Kaldır", color = MaterialTheme.colorScheme.error)
-                    }
-                    Text(
-                        "Bu işlem yalnız Optik Okuyucu listesini etkiler; Okul Yönetim'deki öğrenci kaydı silinmez veya değiştirilmez.",
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        runCatching {
-                            rosterRepository.save(
-                                original.copy(
-                                    guardianName = guardianName,
-                                    guardianPhone = guardianPhone,
-                                    updatedAtEpochMs = System.currentTimeMillis()
-                                )
-                            )
-                        }.onSuccess {
-                            refreshRoster()
-                            editing = null
-                            status = "Veli bilgileri kaydedildi."
-                            feedback.success(status)
-                        }.onFailure { error ->
-                            status = "Veli bilgileri kaydedilemedi: ${error.message ?: error.javaClass.simpleName}"
-                            feedback.error(status)
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(OptikSpacing.page),
+                verticalArrangement = Arrangement.spacedBy(OptikSpacing.lg)
+            ) {
+                if (progressPoints.size >= 2) {
+                    item {
+                        ProductPanel(modifier = Modifier.fillMaxWidth()) {
+                            StudentProgressChart(progressPoints, Modifier.padding(OptikSpacing.lg))
                         }
                     }
-                ) { Text("Kaydet") }
-            },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Vazgeç") } }
-        )
+                }
+                item {
+                    when {
+                        loadedResults == null -> ProductLoadingState("Sınav sonuçları yükleniyor…", Modifier.height(160.dp))
+                        studentResults.isEmpty() -> ProductEmptyState(
+                            title = "Henüz sınav sonucu yok",
+                            body = "Bu öğrencinin kağıdı okununca sonucu burada görünür."
+                        )
+                        else -> Column(verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)) {
+                            ProductSectionTitle("Sınavları", modifier = Modifier.padding(bottom = OptikSpacing.sm))
+                            studentResults.forEachIndexed { index, result ->
+                                StudentExamResultRow(
+                                    result = result,
+                                    shape = OptikShape.segment(index, studentResults.size),
+                                    onOpen = {
+                                        editing = null
+                                        onOpenPaper(result.exam.id, result.row.scanRecordId)
+                                    },
+                                    onPdf = { exportResult(result) }
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
+                    ProductSettingsSection(title = "Veli") {
+                        ProductTextField(
+                            modifier = Modifier.fillMaxWidth(),
+                            value = guardianName,
+                            onValueChange = { guardianName = it },
+                            label = { Text("Ad soyad") },
+                            singleLine = true
+                        )
+                        ProductTextField(
+                            modifier = Modifier.fillMaxWidth(),
+                            value = guardianPhone,
+                            onValueChange = { guardianPhone = it },
+                            label = { Text("Telefon") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            singleLine = true
+                        )
+                        ProductPrimaryButton(
+                            "Kaydet",
+                            saveGuardian,
+                            Modifier.fillMaxWidth(),
+                            enabled = guardianName != original.guardianName || guardianPhone != original.guardianPhone
+                        )
+                    }
+                }
+            }
+        }
+        return
     }
 
     pendingDeleteStudent?.let { student ->
         AlertDialog(
-            shape = OptikShape.xl,
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
             onDismissRequest = { pendingDeleteStudent = null },
-            title = { Text("Öğrenciyi Bu Cihazdan Kaldır") },
+            title = { Text("Öğrenci bu cihazdan kaldırılsın mı?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -863,74 +800,68 @@ fun StudentRosterScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         ProductTopBar(
             title = "Öğrenciler",
-            actionText = "⋮",
-            onActionClick = { optionsExpanded = true }
+            actions = {
+                ProductBarAction(Icons.Rounded.PersonAddAlt1, "Öğrenci ekle", onClick = { optionsExpanded = true })
+                ProductThemeToggle()
+            }
         )
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(bottom = OptikSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)
         ) {
             item {
-                ProductSearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = "Öğrenci, numara, sınıf veya veli ara"
-                )
-            }
-            if (busy) {
-                item {
-                    Text(
-                        "$importSourceLabel okunuyor…",
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium
+                Column(
+                    modifier = Modifier.padding(bottom = OptikSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
+                ) {
+                    ProductSearchField(
+                        modifier = Modifier.padding(horizontal = OptikSpacing.page),
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = "Öğrenci, numara, sınıf veya veli ara"
                     )
-                }
-            }
-            item {
-                ProductMetricStrip(
-                    metrics = listOf(
-                        "Öğrenci" to overviews.size.toString(),
-                        "Sınıf" to classes.size.toString(),
-                        "Kağıt" to overviews.sumOf { it.scanCount }.toString()
-                    )
-                )
-            }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item {
-                        ProductFilterPill(
-                            label = "Tümü",
-                            count = overviews.size,
-                            selected = selectedClass == null,
-                            onClick = { selectedClass = null }
-                        )
+                    if (classes.isNotEmpty()) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = OptikSpacing.page),
+                            horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
+                        ) {
+                            item {
+                                ProductFilterPill("Tümü", overviews.size, selectedClass == null) { selectedClass = null }
+                            }
+                            items(classes, key = { it }) { className ->
+                                ProductFilterPill(
+                                    className,
+                                    overviews.count { it.className == className },
+                                    selectedClass == className
+                                ) { selectedClass = className }
+                            }
+                        }
                     }
-                    items(classes, key = { it }) { className ->
-                        ProductFilterPill(
-                            label = className,
-                            count = overviews.count { it.className == className },
-                            selected = selectedClass == className,
-                            onClick = { selectedClass = className }
-                        )
+                    if (busy) {
+                        ProductNotice("$importSourceLabel okunuyor…", Modifier.padding(horizontal = OptikSpacing.page))
                     }
                 }
             }
             if (!loaded) {
-                item { Text("Öğrenciler yükleniyor…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { ProductLoadingState("Öğrenciler yükleniyor…", Modifier.fillParentMaxHeight(0.5f)) }
             } else if (filtered.isEmpty()) {
                 item {
                     ProductEmptyState(
                         title = if (overviews.isEmpty()) "Henüz öğrenci yok" else "Öğrenci bulunamadı",
-                        body = if (overviews.isEmpty())
-                            "Sağ üstteki seçeneklerden PDF içe aktarabilir veya manuel öğrenci ekleyebilirsiniz."
-                        else "Arama metnini veya sınıf filtresini değiştirin."
+                        body = if (overviews.isEmpty()) "Listeyi e-Okul PDF'inden aktar ya da öğrencileri tek tek ekle."
+                        else "Aramayı veya sınıf seçimini değiştir.",
+                        action = if (overviews.isNotEmpty()) null else ({
+                            ProductPrimaryButton("Öğrenci ekle", onClick = { optionsExpanded = true })
+                        })
                     )
                 }
             } else {
-                items(filtered, key = { it.key }) { student ->
-                    StudentRosterOverviewCard(
+                itemsIndexed(filtered, key = { _, student -> student.key }) { index, student ->
+                    StudentRosterRow(
                         student = student,
+                        shape = OptikShape.segment(index, filtered.size),
                         onClick = {
                             val entry = student.roster
                             if (entry != null) {
@@ -946,119 +877,111 @@ fun StudentRosterScreen(
                     )
                 }
             }
-            item { Spacer(Modifier.height(6.dp)) }
         }
     }
 
     if (optionsExpanded) {
-        ModalBottomSheet(onDismissRequest = { optionsExpanded = false }) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text("Öğrenci Seçenekleri", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                StudentOptionRow("⇩", "e-Okul PDF İçe Aktar", enabled = !busy) {
-                    optionsExpanded = false
+        ProductActionSheet(title = "Öğrenci ekle", onDismiss = { optionsExpanded = false }) {
+            fun run(action: () -> Unit): () -> Unit = {
+                optionsExpanded = false
+                action()
+            }
+            ProductSheetAction(
+                Icons.Rounded.UploadFile, "e-Okul PDF'inden aktar",
+                supporting = "Sınıf listesinin tamamını ekler veya günceller",
+                enabled = !busy,
+                onClick = run {
                     importSourceLabel = "e-Okul PDF"
                     pdfPicker.launch(arrayOf("application/pdf"))
                 }
-                StudentOptionRow("＋", "PDF Öğrenci Ekle", enabled = !busy) {
-                    optionsExpanded = false
+            )
+            ProductSheetAction(
+                Icons.Outlined.PictureAsPdf, "Başka bir PDF'ten ekle",
+                enabled = !busy,
+                onClick = run {
                     importSourceLabel = "Öğrenci PDF"
                     pdfPicker.launch(arrayOf("application/pdf"))
                 }
-                StudentOptionRow("＋", "Manuel Öğrenci Ekle") {
-                    optionsExpanded = false
-                    manualStudentOpen = true
-                }
-                StudentOptionRow("▤", "Sınıfları Yönet") {
-                    optionsExpanded = false
-                    classManagerOpen = true
-                }
-                Spacer(Modifier.height(18.dp))
+            )
+            ProductSheetAction(Icons.Rounded.PersonAddAlt1, "Tek öğrenci ekle", onClick = run { manualStudentOpen = true })
+            ProductSheetAction(Icons.Rounded.Groups, "Sınıfları yönet", onClick = run { classManagerOpen = true })
+        }
+    }
+}
+
+@Composable
+private fun StudentRosterRow(student: StudentRosterOverview, shape: Shape, onClick: () -> Unit) {
+    ProductListRow(
+        modifier = Modifier.padding(horizontal = OptikSpacing.page),
+        title = student.name.ifBlank { "Adı bilinmiyor" },
+        supporting = listOfNotNull(
+            student.className.takeIf(String::isNotBlank),
+            student.number.takeIf(String::isNotBlank),
+            "listede yok".takeIf { student.roster == null }
+        ).joinToString("  ").ifBlank { "Sınıfı ve numarası yok" },
+        shape = shape,
+        onClick = onClick,
+        leading = { ProductInitialBadge(studentInitials(student.name)) },
+        trailing = {
+            if (student.scanCount > 0) {
+                Text(
+                    "${student.scanCount} kağıt",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
-    }
+    )
 }
 
 @Composable
-private fun StudentOptionRow(
-    symbol: String,
-    label: String,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
-    TextButton(
-        modifier = Modifier.fillMaxWidth(),
-        enabled = enabled,
-        onClick = onClick
-    ) {
+private fun StudentExamResultRow(result: StudentExamResult, shape: Shape, onOpen: () -> Unit, onPdf: () -> Unit) {
+    val row = result.row
+    ProductPanel(modifier = Modifier.fillMaxWidth(), shape = shape, onClick = onOpen) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(symbol, fontSize = OptikTextSize.titleLarge, color = MaterialTheme.colorScheme.primary)
-            Text(label, fontSize = OptikTextSize.bodyLarge)
-        }
-    }
-}
-
-@Composable
-private fun StudentRosterOverviewCard(
-    student: StudentRosterOverview,
-    onClick: () -> Unit
-) {
-    val initial = student.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "•"
-    ProductCompactCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
-        accentColor = productAccentColor(student.name.ifBlank { student.number })
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = OptikSpacing.lg, end = OptikSpacing.xs).padding(vertical = OptikSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ProductInitialBadge(initial)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+                Text(result.exam.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    student.name.ifBlank { "Öğrenci bilgisi bekliyor" },
-                    fontSize = OptikTextSize.body,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    formatLongDate(result.exam.examDateEpochDay),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    buildString {
-                        append(student.className.ifBlank { "Sınıf —" })
-                        append(" · No: ").append(student.number.ifBlank { "—" })
-                        if (student.schoolName.isNotBlank()) append(" · ").append(student.schoolName)
-                    },
-                    fontSize = OptikTextSize.micro,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    "${row.correct ?: "–"} doğru, ${row.wrong ?: "–"} yanlış, ${row.blank ?: "–"} boş",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (row.classRank != null || row.overallRank != null) {
+                    Text(
+                        "Sınıfta ${row.classRank ?: "–"}., sınavda ${row.overallRank ?: "–"}.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+                Text(formatStudentResultNumber(row.points ?: row.net), style = numeralStyle(OptikTextSize.titleLarge))
                 Text(
-                    when {
-                        student.roster == null -> "e-Okul roster kaydı yok"
-                        student.guardianPhone.isNotBlank() && student.guardianName.isNotBlank() ->
-                            "Veli: ${student.guardianName} · ${student.guardianPhone}"
-                        student.guardianPhone.isNotBlank() -> "Veli telefonu: ${student.guardianPhone}"
-                        else -> "Veli bilgisi eklenmedi"
-                    },
-                    fontSize = OptikTextSize.micro,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    if (row.points != null) "${formatStudentResultNumber(row.net)} net" else "net",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            ProductStatusBadge(
-                text = "${student.scanCount} KAĞIT",
-                tone = if (student.scanCount > 0) ProductBadgeTone.GREEN else ProductBadgeTone.NEUTRAL
-            )
+            ProductBarAction(Icons.Outlined.PictureAsPdf, "PDF raporu", onClick = onPdf)
         }
+    }
+}
+
+private fun studentInitials(name: String): String {
+    val words = name.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+    return when {
+        words.isEmpty() -> "?"
+        words.size == 1 -> words.first().take(1).uppercase(TurkishText.LOCALE)
+        else -> "${words.first().first()}${words.last().first()}".uppercase(TurkishText.LOCALE)
     }
 }
 

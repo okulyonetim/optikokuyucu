@@ -10,13 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.okulyonetim.optikokuyucu.exam.ExamGalleryBatchProgress
@@ -42,9 +38,10 @@ import com.okulyonetim.optikokuyucu.omr.results.GalleryScanRecorder
 import com.okulyonetim.optikokuyucu.omr.results.StoredScanImage
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateResolver
 import com.okulyonetim.optikokuyucu.student.FileStudentRosterRepository
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 
 /** User-started production import for multiple student sheets from the Android gallery. */
 @Composable
@@ -191,11 +188,7 @@ fun ExamGalleryBatchScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            ProductTopBar(
-                title = "${exam.name} · Toplu Galeri",
-                leadingText = "‹",
-                onLeadingClick = onBack
-            )
+            ProductTopBar(title = "Galeriden oku", subtitle = exam.name, onBack = onBack)
         }
     ) { innerPadding ->
         Column(
@@ -203,91 +196,57 @@ fun ExamGalleryBatchScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(OptikSpacing.page),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.lg)
         ) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = OptikShape.xl,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Galeriden Toplu Kağıt Oku", style = MaterialTheme.typography.titleLarge)
-                    Text("Form: ${resolved.name} · ${template.bubbleRows.size} soru")
-                    Text(
-                        "Seçtiğiniz görseller sırayla okunur. Başarılı okumalar otomatik olarak bu sınava eklenir ve mümkünse canonical kağıt görüntüsü de saklanır.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        "Aynı öğrenci numarası ikinci kez algılanırsa mükerrer kayıt engellenir. Boş, çift veya şüpheli cevaplar raw okumada korunur.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Button(
-                modifier = Modifier.fillMaxWidth(),
-                enabled = openCvReady && !busy,
-                onClick = { picker.launch("image/*") }
-            ) {
-                Text(if (busy) "Toplu okuma sürüyor…" else "Galeriden Birden Fazla Optik Seç")
-            }
-
             if (progress.total > 0) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = OptikShape.xl
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(status, fontWeight = FontWeight.SemiBold)
-                        Text("${progress.processed} / ${progress.total} işlendi · ${progress.remaining} kaldı")
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ProductStatusBadge("Eklendi ${progress.imported}", ProductBadgeTone.GREEN)
-                            ProductStatusBadge("Başarısız ${progress.failed}", if (progress.failed > 0) ProductBadgeTone.RED else ProductBadgeTone.GREEN)
-                        }
+                ProductSummaryPanel {
+                    Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+                        Text(progress.processed.toString(), modifier = Modifier.alignByBaseline(), style = numeralStyle(OptikTextSize.hero))
+                        Text(
+                            "/ ${progress.total} görsel işlendi",
+                            modifier = Modifier.weight(1f).alignByBaseline(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+                    BubbleStrip(
+                        marks = readingMarks(progress.processed, progress.total),
+                        description = "${progress.total} görselden ${progress.processed} tanesi işlendi"
+                    )
+                    Text(
+                        "${progress.imported} kağıt eklendi" + if (progress.failed > 0) ", ${progress.failed} görsel okunamadı" else "",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
                 }
-            } else {
-                Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-
+            if (status.isNotBlank()) ProductNotice(status)
+            Text(
+                "Fotoğraflar sırayla okunur ve sınava eklenir. Aynı öğrenci ikinci kez çıkarsa yeniden eklenmez.",
+                modifier = Modifier.padding(horizontal = OptikSpacing.xs),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            ProductPrimaryButton(
+                text = if (busy) "Okunuyor…" else "Fotoğrafları seç",
+                onClick = { picker.launch("image/*") },
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Rounded.PhotoLibrary,
+                enabled = openCvReady && !busy
+            )
             if (failures.isNotEmpty()) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = OptikShape.xl
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text("Okunamayan / Eklenmeyen Görseller", fontWeight = FontWeight.SemiBold)
-                        failures.take(10).forEach { failure ->
-                            Text(failure, color = MaterialTheme.colorScheme.error)
-                        }
-                        if (failures.size > 10) {
-                            Text("+${failures.size - 10} hata daha", style = MaterialTheme.typography.bodySmall)
-                        }
+                ProductSettingsSection("Eklenemeyen ${failures.size} görsel") {
+                    failures.take(10).forEach { failure ->
+                        Text(failure, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    if (failures.size > 10) {
+                        Text("ve ${failures.size - 10} görsel daha", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
-
             if (progress.total > 0 && progress.completed && !busy) {
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onBack
-                ) {
-                    Text("Sınava Dön")
+                ProductSecondaryButton(modifier = Modifier.fillMaxWidth(), onClick = onBack) {
+                    Text("Sınava dön", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -302,6 +261,6 @@ private fun BatchImportError(message: String, onBack: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(message, color = MaterialTheme.colorScheme.error)
-        OutlinedButton(onClick = onBack) { Text("Sınava dön") }
+        ProductSecondaryButton(onClick = onBack) { Text("Sınava dön") }
     }
 }

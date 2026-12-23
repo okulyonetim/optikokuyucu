@@ -7,32 +7,27 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,12 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.okulyonetim.optikokuyucu.exam.Exam
@@ -66,11 +57,12 @@ import com.okulyonetim.optikokuyucu.omr.scoring.StoredAnswerKey
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateResolver
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSource
 import com.okulyonetim.optikokuyucu.omr.template.OmrRecognitionBindingsResolver
+import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
 import java.io.File
 import java.util.concurrent.Executors
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,15 +89,10 @@ fun ExamAnswerKeyEditor(
     }
 
     if (resolved == null) {
-        Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Cevap anahtarı açılamadı", fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Sınavın optik formu bulunamadı veya form geometrisi geçersiz. Önce optik formu düzeltin.",
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-        }
+        ProductEmptyState(
+            title = "Cevap anahtarı açılamadı",
+            body = "Sınavın optik formu bulunamadı veya bozulmuş. Sınavı düzenleyip formunu yeniden seç."
+        )
         return
     }
 
@@ -140,8 +127,6 @@ fun ExamAnswerKeyEditor(
     var booklet by remember(exam.id, bookletChoices) { mutableStateOf(bookletChoices.firstOrNull()) }
     var sectionId by remember(exam.id, sections) { mutableStateOf(sections.firstOrNull()?.id) }
     var answers by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var sectionMenu by remember { mutableStateOf(false) }
-    var bookletMenu by remember { mutableStateOf(false) }
     var optionsOpen by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -388,189 +373,118 @@ fun ExamAnswerKeyEditor(
 
     val selectedSection = sections.firstOrNull { it.id == sectionId } ?: sections.firstOrNull()
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                KeySelectorButton(
-                    label = "Ders",
-                    value = exam.subjectName.ifBlank { selectedSection?.label ?: "Ders yok" },
-                    onClick = { sectionMenu = true }
-                )
-                DropdownMenu(expanded = sectionMenu, onDismissRequest = { sectionMenu = false }) {
-                    sections.forEach { section ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    exam.subjectName.ifBlank { section.label },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            onClick = { sectionId = section.id; sectionMenu = false }
-                        )
-                    }
-                }
-            }
-            if (bookletChoices.isNotEmpty()) {
-                Box(modifier = Modifier.weight(0.72f)) {
-                    KeySelectorButton(
-                        label = "Kitapçık",
-                        value = booklet ?: "Seç",
-                        onClick = { bookletMenu = true }
-                    )
-                    DropdownMenu(expanded = bookletMenu, onDismissRequest = { bookletMenu = false }) {
-                        bookletChoices.forEach { value ->
-                            DropdownMenuItem(
-                                text = { Text(value) },
-                                onClick = { booklet = value; bookletMenu = false }
-                            )
-                        }
-                    }
-                }
-            }
-            Surface(
-                modifier = Modifier.size(46.dp).clickable { optionsOpen = true },
-                shape = OptikShape.md,
-                color = MaterialTheme.colorScheme.surfaceVariant
+    val section = selectedSection
+    if (section == null) {
+        ProductEmptyState("Cevap alanı yok", "Bu formda soru bulunmuyor.")
+        return
+    }
+    val answeredCount = section.questionIds.count { AnswerKeyChoiceCodec.decode(answers[it]).isNotEmpty() }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = OptikSpacing.lg, bottom = OptikSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)
+    ) {
+        item {
+            Column(
+                modifier = Modifier.padding(bottom = OptikSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("⋮", fontSize = OptikTextSize.display, color = MaterialTheme.colorScheme.primary)
+                if (bookletChoices.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = OptikSpacing.page),
+                        horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Kitapçık", modifier = Modifier.padding(horizontal = OptikSpacing.xs), style = MaterialTheme.typography.titleSmall)
+                        bookletChoices.forEach { value ->
+                            ProductFilterPill(value, selected = value == booklet) { booklet = value }
+                        }
+                    }
+                }
+                if (sections.size > 1) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = OptikSpacing.page),
+                        horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
+                    ) {
+                        items(sections, key = { it.id }) { item ->
+                            ProductFilterPill(item.label, selected = item.id == section.id) { sectionId = item.id }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.padding(start = 20.dp, end = OptikSpacing.page),
+                    horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+                        Text("${section.questionIds.size} sorudan $answeredCount cevap girildi", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            status.ifBlank { "Birden çok doğru cevap varsa hepsine dokun." },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ProductSecondaryButton(onClick = { optionsOpen = true }) {
+                        Text("Aktar", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
         }
-
-        if (status.isNotBlank()) {
-            Text(
-                status,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                fontSize = OptikTextSize.micro,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        val section = selectedSection
-        if (section == null) {
-            Text("Bu formda cevap alanı bulunamadı.", modifier = Modifier.padding(18.dp))
-        } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(section.questionIds, key = { _, id -> id }) { index, questionId ->
-                    val row = rowsById[questionId]
-                    val choices = row?.bubbles?.map { it.id }.orEmpty()
-                    val selectedChoices = AnswerKeyChoiceCodec.decode(answers[questionId]).toSet()
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        Text(
-                            "${index + 1})",
-                            modifier = Modifier.size(width = 40.dp, height = 48.dp),
-                            fontSize = OptikTextSize.title,
-                            fontWeight = FontWeight.SemiBold
+        itemsIndexed(section.questionIds, key = { _, id -> id }) { index, questionId ->
+            val choices = rowsById[questionId]?.bubbles?.map { it.id }.orEmpty()
+            val selectedChoices = AnswerKeyChoiceCodec.decode(answers[questionId]).toSet()
+            ProductPanel(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = OptikSpacing.page),
+                shape = OptikShape.segment(index, section.questionIds.size)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = OptikSpacing.lg, vertical = OptikSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
+                ) {
+                    Text("${index + 1}", modifier = Modifier.width(36.dp), style = numeralStyle(OptikTextSize.title))
+                    choices.forEach { choice ->
+                        AnswerBubble(
+                            choice = choice,
+                            selected = choice in selectedChoices,
+                            onClick = { toggleChoice(questionId, choice) },
+                            fill = OptikTheme.result.correct,
+                            onFill = OptikTheme.result.onFill,
+                            size = 42.dp
                         )
-                        choices.forEach { choice ->
-                            val selected = choice in selectedChoices
-                            Surface(
-                                modifier = Modifier.size(48.dp).clickable { toggleChoice(questionId, choice) },
-                                shape = CircleShape,
-                                color = if (selected) OptikTheme.result.correct else Color.Transparent,
-                                border = BorderStroke(
-                                    1.2.dp,
-                                    if (selected) OptikTheme.result.correct else MaterialTheme.colorScheme.outline
-                                )
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        choice,
-                                        fontSize = OptikTextSize.title,
-                                        color = if (selected) OptikTheme.result.onFill else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.weight(1f))
                     }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().height(1.dp),
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
-                    ) {}
                 }
-                item { Spacer(Modifier.height(18.dp)) }
             }
         }
     }
 
     if (optionsOpen) {
-        ModalBottomSheet(onDismissRequest = { optionsOpen = false }) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text("Cevap Anahtarı Seçenekleri", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "${exam.name}${booklet?.let { " · Kitapçık $it" }.orEmpty()}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = OptikTextSize.small
-                )
-                AnswerKeyOption("⇩", "Excel'den içe aktar") {
-                    optionsOpen = false
-                    spreadsheetPicker.launch(arrayOf(EXAM_XLSX_MIME, "application/vnd.ms-excel", "application/octet-stream"))
-                }
-                AnswerKeyOption("⇧", "Excel'e dışa aktar") {
-                    optionsOpen = false
-                    exportCurrent()
-                }
-                AnswerKeyOption("▣", "Galeriden optik anahtar oku", enabled = openCvReady && !busy) {
-                    optionsOpen = false
-                    galleryPicker.launch("image/*")
-                }
-                AnswerKeyOption("⌾", "Kamerayla optik anahtar tara", enabled = openCvReady && !busy) {
-                    optionsOpen = false
-                    requestCamera()
-                }
-                Spacer(Modifier.height(20.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun KeySelectorButton(label: String, value: String, onClick: () -> Unit) {
-    OutlinedButton(
-        modifier = Modifier.fillMaxWidth().height(58.dp),
-        onClick = onClick,
-        shape = OptikShape.md
-    ) {
-        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(label, fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = OptikTextSize.bodyLarge)
-        }
-    }
-}
-
-@Composable
-private fun AnswerKeyOption(
-    symbol: String,
-    label: String,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
-    TextButton(
-        modifier = Modifier.fillMaxWidth(),
-        enabled = enabled,
-        onClick = onClick
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+        ProductActionSheet(
+            title = booklet?.let { "$it kitapçığının anahtarı" } ?: "Cevap anahtarı",
+            onDismiss = { optionsOpen = false }
         ) {
-            Text(symbol, fontSize = OptikTextSize.heading)
-            Text(label, fontSize = OptikTextSize.title)
+            fun run(action: () -> Unit): () -> Unit = {
+                optionsOpen = false
+                action()
+            }
+            ProductSheetAction(
+                Icons.Rounded.PhotoCamera, "Kamerayla oku",
+                supporting = "Doğru cevapları işaretlenmiş bir form okut",
+                enabled = openCvReady && !busy,
+                onClick = run(::requestCamera)
+            )
+            ProductSheetAction(
+                Icons.Rounded.PhotoLibrary, "Galeriden oku",
+                enabled = openCvReady && !busy,
+                onClick = run { galleryPicker.launch("image/*") }
+            )
+            ProductSheetAction(
+                Icons.Rounded.UploadFile, "Excel'den al",
+                enabled = !busy,
+                onClick = run { spreadsheetPicker.launch(arrayOf(EXAM_XLSX_MIME, "application/vnd.ms-excel", "application/octet-stream")) }
+            )
+            ProductSheetAction(Icons.Rounded.TableChart, "Excel'e kaydet", onClick = run(::exportCurrent))
         }
     }
 }

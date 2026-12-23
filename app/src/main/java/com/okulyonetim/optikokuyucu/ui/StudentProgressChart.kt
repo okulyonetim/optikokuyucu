@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -18,9 +19,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.exam.StudentProgressPoint
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -36,16 +37,22 @@ internal fun StudentProgressChart(points: List<StudentProgressPoint>, modifier: 
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val change = (shown.last().percent - shown.first().percent).roundToInt()
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text("Gelişim", fontSize = OptikTextSize.title, fontWeight = FontWeight.SemiBold)
-        Text(
-            "Net başarısı %${shown.first().percent.roundToInt()} → %${shown.last().percent.roundToInt()} · " + when {
-                change > 0 -> "$change puan arttı"
-                change < 0 -> "${-change} puan düştü"
-                else -> "değişmedi"
-            },
-            fontSize = OptikTextSize.small
-        )
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md), verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+                Text("Gelişim", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Net başarısı ilk sınavdan bu yana " + when {
+                        change > 0 -> "$change puan arttı"
+                        change < 0 -> "${-change} puan düştü"
+                        else -> "değişmedi"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text("%${shown.last().percent.roundToInt()}", style = numeralStyle(OptikTextSize.display))
+        }
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -69,7 +76,8 @@ internal fun StudentProgressChart(points: List<StudentProgressPoint>, modifier: 
             Text(formatDay(shown.last().examDateEpochDay), fontSize = OptikTextSize.micro, color = averageColor)
         }
         Text(
-            "— Öğrenci   - - Sınav ortalaması · çizgiler üstten %100, %50, %0",
+            "Düz çizgi öğrenciyi, kesik çizgi sınav ortalamasını gösterir. Üst çizgi %100, orta çizgi %50.",
+            style = MaterialTheme.typography.bodySmall,
             fontSize = OptikTextSize.micro,
             color = averageColor
         )

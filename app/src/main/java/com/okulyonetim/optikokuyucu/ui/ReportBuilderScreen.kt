@@ -2,25 +2,28 @@ package com.okulyonetim.optikokuyucu.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,10 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import com.okulyonetim.optikokuyucu.R
 import com.okulyonetim.optikokuyucu.exam.ConfiguredExamReport
@@ -48,6 +48,7 @@ import com.okulyonetim.optikokuyucu.exam.ReportColumn
 import com.okulyonetim.optikokuyucu.exam.ReportPageOrientation
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,11 +64,11 @@ private enum class BuilderDetail(val label: String, val description: String) {
 }
 
 private enum class BuilderSort(val label: String) {
-    SCORE_DESC("Puan · yüksekten düşüğe"),
-    NET_DESC("Net · yüksekten düşüğe"),
-    NAME("Ad Soyad · A-Z"),
-    NUMBER("Öğrenci No"),
-    CLASS_SCORE("Sınıf → puan")
+    SCORE_DESC("Puan"),
+    NET_DESC("Net"),
+    NAME("Ad soyad"),
+    NUMBER("Numara"),
+    CLASS_SCORE("Sınıf, sonra puan")
 }
 
 @Composable
@@ -85,7 +86,10 @@ fun ReportBuilderScreen(
     val exams = loadedExams
     if (exams == null) {
         Column(modifier = Modifier.fillMaxSize()) {
-            ProductTopBar(title = "Rapor Oluştur", leadingText = "‹", onLeadingClick = onBack)
+            ProductTopBar(
+                title = "Rapor oluştur",
+                onBack = onBack
+            )
             ProductLoadingState("Sınavlar yükleniyor…")
         }
         return
@@ -173,23 +177,14 @@ fun ReportBuilderScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         ProductTopBar(
-            title = "Rapor Oluştur",
-            leadingText = "‹",
-            onLeadingClick = {
+            title = "Rapor oluştur",
+            subtitle = selectedExam?.name?.takeIf { step > 0 },
+            onBack = {
                 when {
                     directExamFlow && step <= 2 -> onBack()
                     step > 0 -> step--
                     else -> onBack()
                 }
-            },
-            actionText = if (directExamFlow) {
-                when (step) {
-                    2 -> "1/3"
-                    3 -> "2/3"
-                    else -> "3/3"
-                }
-            } else {
-                "${step + 1}/5"
             }
         )
 
@@ -207,18 +202,16 @@ fun ReportBuilderScreen(
                 }
             )
             1 -> ChoiceStep(
-                title = "Rapor Türü",
-                description = selectedExam?.name.orEmpty(),
+                title = "Kimin raporu?",
                 choices = BuilderReportType.entries.map { it.label to it.description },
-                selectedIndex = reportType.ordinal,
-                onSelect = { reportType = BuilderReportType.entries[it] },
-                onNext = { step = 2 }
+                onSelect = {
+                    reportType = BuilderReportType.entries[it]
+                    step = 2
+                }
             )
             2 -> ChoiceStep(
-                title = "Rapor Türü",
-                description = selectedExam?.name.orEmpty().ifBlank { "Raporun ayrıntı düzeyini belirleyin." },
+                title = "Ne kadar ayrıntılı?",
                 choices = BuilderDetail.entries.map { it.label to it.description },
-                selectedIndex = detail.ordinal,
                 onSelect = { index ->
                     detail = BuilderDetail.entries[index]
                     columns = if (detail == BuilderDetail.SIMPLE) simpleColumns() else detailedColumns()
@@ -227,8 +220,8 @@ fun ReportBuilderScreen(
                     } else {
                         ReportPageOrientation.PORTRAIT
                     }
-                },
-                onNext = { step = 3 }
+                    step = 3
+                }
             )
             3 -> ReportCustomizeStep(
                 report = report,
@@ -278,91 +271,54 @@ private fun ExamSelectionStep(
     selectedId: String?,
     onSelect: (String) -> Unit
 ) {
+    val ordered = remember(exams) { exams.sortedByDescending { it.examDateEpochDay } }
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = OptikSpacing.page, end = OptikSpacing.page, bottom = OptikSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)
     ) {
-        item {
-            Text("1. Sınav Seçimi", fontSize = OptikTextSize.heading, fontWeight = FontWeight.Bold)
-            Text("Rapor oluşturulacak sınavı seçin.", fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (exams.isEmpty()) {
-            item { ProductEmptyState("Sınav bulunamadı", "Önce bir sınav oluşturun.") }
+        if (ordered.isEmpty()) {
+            item { ProductEmptyState("Henüz sınav yok", "Rapor için önce bir sınav oluşturup kağıtlarını oku.") }
         } else {
-            items(exams.sortedByDescending { it.examDateEpochDay }, key = { it.id }) { exam ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().clickable { onSelect(exam.id) },
-                    shape = OptikShape.xl,
-                    border = BorderStroke(
-                        1.5.dp,
-                        if (exam.id == selectedId) MaterialTheme.colorScheme.primary
-                        else productAccentColor(exam.name).copy(alpha = 0.55f)
-                    ),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (exam.id == selectedId) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(exam.name, fontSize = OptikTextSize.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${exam.papers.size} kağıt · ${exam.schoolName}", fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Text("›", fontSize = OptikTextSize.heading, color = MaterialTheme.colorScheme.primary)
+            item { ProductSectionTitle("Hangi sınav?", Modifier.padding(bottom = OptikSpacing.sm)) }
+            itemsIndexed(ordered, key = { _, exam -> exam.id }) { index, exam ->
+                ProductListRow(
+                    title = exam.name,
+                    supporting = "${formatLongDate(exam.examDateEpochDay)}, ${exam.papers.size} kağıt",
+                    shape = OptikShape.segment(index, ordered.size),
+                    selected = exam.id == selectedId,
+                    onClick = { onSelect(exam.id) },
+                    trailing = {
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                }
+                )
             }
         }
-        item { Spacer(Modifier.height(8.dp)) }
     }
 }
 
+/** Tek dokunuşla seçilip geçilen adım. */
 @Composable
 private fun ChoiceStep(
     title: String,
-    description: String,
     choices: List<Pair<String, String>>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    onNext: () -> Unit
+    onSelect: (Int) -> Unit
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = OptikSpacing.page),
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)
     ) {
-        item {
-            Text(title, fontSize = OptikTextSize.titleLarge, fontWeight = FontWeight.Bold)
-            Text(description, fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        items(choices.indices.toList()) { index ->
-            val choice = choices[index]
-            Card(
-                modifier = Modifier.fillMaxWidth().clickable { onSelect(index) },
-                shape = OptikShape.lg,
-                border = BorderStroke(
-                    1.25.dp,
-                    if (index == selectedIndex) MaterialTheme.colorScheme.primary
-                    else productAccentColor(choice.first).copy(alpha = 0.45f)
-                ),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (index == selectedIndex) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(choice.first, fontSize = OptikTextSize.title, fontWeight = FontWeight.Bold)
-                    Text(choice.second, fontSize = OptikTextSize.micro, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ProductSectionTitle(title, Modifier.padding(bottom = OptikSpacing.sm))
+        choices.forEachIndexed { index, (label, detail) ->
+            ProductListRow(
+                title = label,
+                supporting = detail,
+                shape = OptikShape.segment(index, choices.size),
+                onClick = { onSelect(index) },
+                trailing = {
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
-        }
-        item {
-            Button(modifier = Modifier.fillMaxWidth(), onClick = onNext, shape = OptikShape.md) {
-                Text("Devam")
-            }
+            )
         }
     }
 }
@@ -389,138 +345,117 @@ private fun ReportCustomizeStep(
 ) {
     val rows = report?.rows.orEmpty().filter { selectedClasses.isEmpty() || it.className in selectedClasses }
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = OptikSpacing.page, end = OptikSpacing.page, bottom = OptikSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
     ) {
         item {
-            Text("Rapor Düzenleme", fontSize = OptikTextSize.titleLarge, fontWeight = FontWeight.Bold)
-            Text("Kapsamı, sütunları, sıralamayı ve sayfa yönünü belirleyin.", fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        item {
-            ProductSettingsSection("Kapsam", "Boş seçim tüm okulu/sınavı kapsar.") {
-                Text("Sınıflar", fontSize = OptikTextSize.micro, fontWeight = FontWeight.SemiBold)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(classes) { className ->
-                        FilterChip(
-                            selected = className in selectedClasses,
-                            onClick = { onClassesChanged(selectedClasses.toggle(className)) },
-                            label = { Text(className, fontSize = OptikTextSize.micro) }
-                        )
+            ProductSettingsSection("Kapsam", "Seçim yapmazsan sınavın tamamı rapora girer.") {
+                if (classes.isNotEmpty()) {
+                    PillGroup("Sınıflar") {
+                        classes.forEach { className ->
+                            ProductFilterPill(className, selected = className in selectedClasses, multiple = true) {
+                                onClassesChanged(selectedClasses.toggle(className))
+                            }
+                        }
                     }
                 }
                 if (reportType == BuilderReportType.STUDENT) {
-                    Text("Öğrenciler", fontSize = OptikTextSize.micro, fontWeight = FontWeight.SemiBold)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Öğrenciler", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
                         items(rows, key = { it.scanRecordId }) { row ->
-                            FilterChip(
+                            ProductFilterPill(
+                                row.studentName.ifBlank { row.studentNumber.ifBlank { "İsimsiz" } },
                                 selected = row.scanRecordId in selectedStudents,
-                                onClick = { onStudentsChanged(selectedStudents.toggle(row.scanRecordId)) },
-                                label = { Text(row.studentName.ifBlank { row.studentNumber.ifBlank { "İsimsiz" } }, fontSize = OptikTextSize.micro) }
-                            )
+                                multiple = true
+                            ) { onStudentsChanged(selectedStudents.toggle(row.scanRecordId)) }
                         }
                     }
                 }
                 if (lessonIds.isNotEmpty()) {
-                    Text("Dersler", fontSize = OptikTextSize.micro, fontWeight = FontWeight.SemiBold)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(lessonIds) { lessonId ->
-                            FilterChip(
-                                selected = lessonId in selectedLessons,
-                                onClick = { onLessonsChanged(selectedLessons.toggle(lessonId)) },
-                                label = { Text(report?.lessonName(lessonId).orEmpty(), fontSize = OptikTextSize.micro) }
-                            )
+                    PillGroup("Dersler") {
+                        lessonIds.forEach { lessonId ->
+                            ProductFilterPill(report?.lessonName(lessonId).orEmpty(), selected = lessonId in selectedLessons, multiple = true) {
+                                onLessonsChanged(selectedLessons.toggle(lessonId))
+                            }
                         }
                     }
                 }
             }
         }
         item {
-            ProductSettingsSection("Raporda Olacak Alanlar", "Alanları açıp kapatın; dersler seçilirse her ders D/Y/B/Net olarak açılır.") {
-                ReportColumn.entries.chunked(2).forEach { pair ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        pair.forEach { column ->
-                            FilterChip(
+            ProductSettingsSection("Satırların sırası") {
+                PillGroup {
+                    BuilderSort.entries.forEach { mode ->
+                        ProductFilterPill(mode.label, selected = mode == sort) { onSortChanged(mode) }
+                    }
+                }
+            }
+        }
+        item {
+            ProductSettingsSection("Sayfa yönü") {
+                ProductSegmentedChoice(
+                    options = listOf(ReportPageOrientation.PORTRAIT to "Dikey", ReportPageOrientation.LANDSCAPE to "Yatay"),
+                    selected = orientation,
+                    onSelect = onOrientationChanged
+                )
+            }
+        }
+        item {
+            ProductSettingsSection("Sütunlar", "Dersleri açarsan her ders doğru, yanlış, boş ve net olarak yazılır.") {
+                PillGroup {
+                    ReportColumn.entries.forEach { column ->
+                        ProductFilterPill(reportColumnLabel(column, report?.scoringType), selected = column in columns, multiple = true) {
+                            val updated = if (column in columns) columns.filterNot { it == column } else columns + column
+                            if (updated.isNotEmpty()) onColumnsChanged(updated)
+                        }
+                    }
+                }
+                Text(
+                    "Soldan sağa sırası",
+                    modifier = Modifier.padding(top = OptikSpacing.xs),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Column {
+                    columns.forEachIndexed { index, column ->
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${index + 1}",
+                                modifier = Modifier.width(28.dp),
+                                style = numeralStyle(OptikTextSize.body),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                reportColumnLabel(column, report?.scoringType),
                                 modifier = Modifier.weight(1f),
-                                selected = column in columns,
-                                onClick = {
-                                    val updated = if (column in columns) {
-                                        columns.filterNot { it == column }
-                                    } else {
-                                        columns + column
-                                    }
-                                    if (updated.isNotEmpty()) onColumnsChanged(updated)
-                                },
-                                label = { Text(reportColumnLabel(column, report?.scoringType), fontSize = OptikTextSize.micro, maxLines = 1) }
+                                style = MaterialTheme.typography.bodyLarge
                             )
-                        }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-        item {
-            ProductSettingsSection("Sütun Sırası", "Oklarla sütunların yerini değiştirin.") {
-                columns.forEachIndexed { index, column ->
-                    ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text("${index + 1}.", fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(reportColumnLabel(column, report?.scoringType), modifier = Modifier.weight(1f), fontSize = OptikTextSize.micro, fontWeight = FontWeight.SemiBold)
-                            OutlinedButton(
-                                enabled = index > 0,
-                                onClick = { onColumnsChanged(columns.move(index, index - 1)) },
-                                shape = OptikShape.sm
-                            ) { Text("↑", fontSize = OptikTextSize.micro) }
-                            OutlinedButton(
-                                enabled = index < columns.lastIndex,
-                                onClick = { onColumnsChanged(columns.move(index, index + 1)) },
-                                shape = OptikShape.sm
-                            ) { Text("↓", fontSize = OptikTextSize.micro) }
+                            ProductBarAction(Icons.Rounded.KeyboardArrowUp, "Yukarı taşı", enabled = index > 0) {
+                                onColumnsChanged(columns.move(index, index - 1))
+                            }
+                            ProductBarAction(Icons.Rounded.KeyboardArrowDown, "Aşağı taşı", enabled = index < columns.lastIndex) {
+                                onColumnsChanged(columns.move(index, index + 1))
+                            }
                         }
                     }
                 }
             }
         }
-        item {
-            ProductSettingsSection("Sıralama", "Rapor satırlarının sırası.") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(BuilderSort.entries) { mode ->
-                        FilterChip(
-                            selected = mode == sort,
-                            onClick = { onSortChanged(mode) },
-                            label = { Text(mode.label, fontSize = OptikTextSize.micro) }
-                        )
-                    }
-                }
-            }
+        item { ProductPrimaryButton("Önizlemeyi göster", onNext, Modifier.fillMaxWidth()) }
+    }
+}
+
+@Composable
+private fun PillGroup(title: String? = null, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+        if (title != null) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        item {
-            ProductSettingsSection("Sayfa", "Basit rapor tüm temel sonuçları mümkün olduğunca tek sayfaya sığdırır; ayrıntılı rapor gerektiğinde yatay hazırlanır.") {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        modifier = Modifier.weight(1f),
-                        selected = orientation == ReportPageOrientation.PORTRAIT,
-                        onClick = { onOrientationChanged(ReportPageOrientation.PORTRAIT) },
-                        label = { Text("Dikey") }
-                    )
-                    FilterChip(
-                        modifier = Modifier.weight(1f),
-                        selected = orientation == ReportPageOrientation.LANDSCAPE,
-                        onClick = { onOrientationChanged(ReportPageOrientation.LANDSCAPE) },
-                        label = { Text("Yatay") }
-                    )
-                }
-            }
-        }
-        item {
-            Button(modifier = Modifier.fillMaxWidth(), onClick = onNext, shape = OptikShape.md) {
-                Text("PDF Önizleme")
-            }
-        }
-        item { Spacer(Modifier.height(8.dp)) }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
+        ) { content() }
     }
 }
 
@@ -542,20 +477,12 @@ private fun ReportPreviewStep(
     val pdfBytes = pdfResult?.getOrNull()
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = OptikSpacing.page, end = OptikSpacing.page, bottom = OptikSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
     ) {
-        item {
-            Text("PDF Önizleme", fontSize = OptikTextSize.titleLarge, fontWeight = FontWeight.Bold)
-            Text(
-                config?.let { "${it.rows.size} kayıt · ${it.columns.size} alan · ${if (it.orientation == ReportPageOrientation.LANDSCAPE) "Yatay" else "Dikey"}" }
-                    ?: "Rapor hazırlanamadı.",
-                fontSize = OptikTextSize.micro,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
         if (config == null || config.rows.isEmpty()) {
-            item { ProductEmptyState("Rapor verisi yok", "Seçtiğiniz kapsamda raporlanacak öğrenci bulunamadı.") }
+            item { ProductEmptyState("Raporlanacak öğrenci yok", "Geri dönüp sınıf veya öğrenci seçimini genişlet.") }
         } else if (pdfBytes == null) {
             item {
                 ProductEmptyState(
@@ -565,51 +492,27 @@ private fun ReportPreviewStep(
             }
         } else {
             item {
-                ProductSettingsSection(
-                    "Gerçek PDF Önizleme",
-                    "Burada gördüğünüz PDF, dışa aktarılacak dosyanın aynısıdır."
-                ) {
+                ProductSettingsSection("Önizleme", "Kaydedilecek dosyanın aynısı. ${config.rows.size} öğrenci, ${config.columns.size} sütun.") {
                     PdfReportPreview(pdfBytes = pdfBytes, modifier = Modifier.fillMaxWidth())
                 }
             }
             item {
-                ProductSettingsSection(
-                    "Sütun Sırası",
-                    config.columns.joinToString(" → ") { reportColumnLabel(it, config.report.scoringType) }
-                ) {
-                    Text(
-                        if (ReportColumn.LESSONS !in config.columns) {
-                            "Toplam doğru, toplam yanlış, toplam net ve sınav puanı aynı sonuç tablosunda gösterilir."
-                        } else if (config.selectedLessonIds.isEmpty()) {
-                            "Ders kapsamı: tüm dersler · Her ders D/Y/B/Net · En sonda Toplam D/Y/B/Net"
-                        } else {
-                            "Ders kapsamı: ${config.selectedLessonIds.joinToString { config.report.lessonName(it) }} · En sonda Toplam"
-                        },
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(modifier = Modifier.weight(1f), onClick = { onPdf(pdfBytes) }, shape = OptikShape.md) {
-                        Text("PDF Dışa Aktar")
+                Column(verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+                    ProductPrimaryButton("PDF olarak kaydet", { onPdf(pdfBytes) }, Modifier.fillMaxWidth(), Icons.Rounded.PictureAsPdf)
+                    Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+                        ProductSecondaryButton(modifier = Modifier.weight(1f), onClick = onExcel) {
+                            Text("Excel", style = MaterialTheme.typography.labelLarge)
+                        }
+                        ProductSecondaryButton(modifier = Modifier.weight(1f), onClick = onShareParents) {
+                            Text("Velilere gönder", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
                     }
-                    OutlinedButton(modifier = Modifier.weight(1f), onClick = onExcel, shape = OptikShape.md) {
-                        Text("Excel")
-                    }
-                }
-            }
-            item {
-                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = onShareParents, shape = OptikShape.md) {
-                    Text("Velilere Sonuç Gönder")
                 }
             }
         }
         if (status.isNotBlank()) {
-            item { Text(status, fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.primary) }
+            item { ProductNotice(status) }
         }
-        item { Spacer(Modifier.height(8.dp)) }
     }
 }
 

@@ -1,7 +1,14 @@
 package com.okulyonetim.optikokuyucu.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,11 +18,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerDocument
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerItems
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerTemplateSelfTest
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerTemplateSelfTestResult
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -32,11 +40,11 @@ internal fun DesignerSelfTestCard(document: DesignerDocument, openCvReady: Boole
     var failure by remember(document) { mutableStateOf<String?>(null) }
 
     ProductSettingsSection(
-        title = "Formu Sına",
-        description = "Uygulama formu kendisi doldurup okur: işaretli, boş ve loş ışıkta eğik çekilmiş olarak. Kağıt gerekmez.",
+        title = "Formu sına",
+        description = "Uygulama formu kendisi doldurup okur; baskıya gerek kalmadan sorun varsa görürsün.",
         modifier = Modifier.fillMaxWidth()
     ) {
-        Button(
+        ProductSecondaryButton(
             modifier = Modifier.fillMaxWidth(),
             enabled = openCvReady && !running,
             onClick = {
@@ -48,21 +56,27 @@ internal fun DesignerSelfTestCard(document: DesignerDocument, openCvReady: Boole
                     failure = outcome.exceptionOrNull()?.let { "Sınama yapılamadı: ${it.message ?: it.javaClass.simpleName}" }
                 }
             }
-        ) { Text(if (running) "Sınanıyor…" else "Formu Sına") }
+        ) { Text(if (running) "Sınanıyor…" else "Sınamayı başlat", style = MaterialTheme.typography.labelLarge) }
 
-        failure?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        failure?.let { ProductNotice(it, tone = ProductBadgeTone.RED) }
         result?.let { shown ->
-            Text(
-                if (shown.passed) "✓ Form sorunsuz okunuyor" else "! Formda okuma sorunu var",
-                fontWeight = FontWeight.SemiBold,
-                color = if (shown.passed) OptikTheme.status.success.content else MaterialTheme.colorScheme.error
+            ProductNotice(
+                if (shown.passed) "Form sorunsuz okunuyor" else "Formda okuma sorunu var",
+                tone = if (shown.passed) ProductBadgeTone.GREEN else ProductBadgeTone.RED
             )
             shown.steps.forEach { step ->
-                Text(
-                    "${if (step.passed) "✓" else "✗"} ${step.title}: ${step.detail}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (step.passed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+                    Icon(
+                        if (step.passed) Icons.Rounded.Check else Icons.Rounded.Close,
+                        contentDescription = if (step.passed) "Geçti" else "Geçmedi",
+                        modifier = Modifier.size(20.dp),
+                        tint = if (step.passed) OptikTheme.result.correct else OptikTheme.result.wrong
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(step.title, style = MaterialTheme.typography.titleSmall)
+                        Text(step.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
     }

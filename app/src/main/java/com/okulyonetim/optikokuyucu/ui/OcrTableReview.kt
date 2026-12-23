@@ -1,23 +1,23 @@
 package com.okulyonetim.optikokuyucu.ui
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,15 +30,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.ocr.OcrBookletDraft
 import com.okulyonetim.optikokuyucu.ocr.OcrCellReview
 import com.okulyonetim.optikokuyucu.omr.scoring.ManualAnswerSection
-import com.okulyonetim.optikokuyucu.ui.theme.OptikBorder
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
 
@@ -77,9 +74,9 @@ internal fun LazyListScope.ocrTableReviewItems(
         val total = drafts.size * sections.sumOf { it.questionIds.size }
         val answered = drafts.sumOf { it.answeredCount(sections) }
         val pending = drafts.sumOf { it.pendingCount(sections) }
-        OcrSectionCard(
+        ProductSettingsSection(
             title = "Tablo Okundu",
-            subtitle = "${drafts.size} tablo · $answered/$total cevap okundu · $pending hücre kontrol bekliyor"
+            description = "${drafts.size} tablo · $answered/$total cevap okundu · $pending hücre kontrol bekliyor"
         ) {
             Text(
                 "Renkli hücreler okuyucunun emin olmadığı yerlerdir. Dokunup doğru şıkkı seçin; sarı hücreler onaylanmadan kayıt açılmaz.",
@@ -94,16 +91,18 @@ internal fun LazyListScope.ocrTableReviewItems(
 
     if (!needsBooklet && drafts.size > 1) {
         item(key = "ocr-table-pick") {
-            OcrSectionCard(
-                title = "Hangi Tablo Kaydedilsin?",
-                subtitle = "Bu sınavın optik formunda kitapçık alanı yok; yalnızca bir tablo cevap anahtarı olur."
+            ProductSettingsSection(
+                title = "Hangi tablo kaydedilsin?",
+                description = "Bu sınavın formunda kitapçık yok; yalnız bir tablo anahtar olur."
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
+                ) {
                     drafts.forEachIndexed { index, draft ->
-                        OcrChoiceButton(
-                            Modifier.weight(1f),
-                            draft.booklet?.let { "$it Grubu" } ?: "Tablo ${index + 1}",
-                            state.saveIndex == index
+                        ProductFilterPill(
+                            draft.booklet?.let { "$it grubu" } ?: "Tablo ${index + 1}",
+                            selected = state.saveIndex == index
                         ) { state.saveIndex = index }
                     }
                 }
@@ -131,12 +130,12 @@ internal fun LazyListScope.ocrTableReviewItems(
         val bookletProblem = needsBooklet && (
             toSave.any { it.booklet.isNullOrBlank() } || toSave.map { it.booklet }.distinct().size != toSave.size
             )
-        OcrSectionCard(
-            title = "Cevap Anahtarına Aktar",
-            subtitle = when {
-                bookletProblem -> "Her tabloya farklı bir kitapçık atayın."
-                pending > 0 -> "$pending hücre doldurulmalı veya onaylanmalı."
-                else -> "Tüm cevaplar kontrol edildi."
+        ProductSettingsSection(
+            title = "Anahtarı kaydet",
+            description = when {
+                bookletProblem -> "Her tabloya farklı bir kitapçık seç."
+                pending > 0 -> "$pending hücreyi doldur veya onayla."
+                else -> "Bütün cevaplar hazır."
             }
         ) {
             Button(
@@ -145,7 +144,7 @@ internal fun LazyListScope.ocrTableReviewItems(
                 onClick = { onSave(toSave) },
                 shape = OptikShape.md
             ) {
-                Text(if (toSave.size > 1) "${toSave.size} Kitapçığı Kaydet" else "Cevap Anahtarına Kaydet")
+                Text(if (toSave.size > 1) "${toSave.size} kitapçığı kaydet" else "Kaydet")
             }
         }
     }
@@ -164,23 +163,16 @@ private fun OcrBookletDraftCard(
     val pending = draft.pendingCount(sections)
     var editing by remember { mutableStateOf<Pair<ManualAnswerSection, Int>?>(null) }
     var bookletMenuOpen by remember { mutableStateOf(false) }
-    val title = draft.booklet?.let { "Kitapçık $it" } ?: "Tablo ${index + 1}"
+    val title = draft.booklet?.let { "$it kitapçığı" } ?: "Tablo ${index + 1}"
 
-    OcrSectionCard(
+    ProductSettingsSection(
         title = title,
-        subtitle = "${draft.answeredCount(sections)}/${sections.sumOf { it.questionIds.size }} cevap · " +
+        description = "${draft.answeredCount(sections)}/${sections.sumOf { it.questionIds.size }} cevap, " +
             if (pending == 0) "kontrol tamam" else "$pending hücre bekliyor"
     ) {
         if (bookletChoices.isNotEmpty()) {
             Box(modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { bookletMenuOpen = true },
-                    shape = OptikShape.md
-                ) {
-                    Text("Kitapçık türü: ${draft.booklet ?: "Seç"}", modifier = Modifier.weight(1f))
-                    Text("⌄")
-                }
+                ProductSelectField("Kitapçık", draft.booklet ?: "Seç") { bookletMenuOpen = true }
                 DropdownMenu(expanded = bookletMenuOpen, onDismissRequest = { bookletMenuOpen = false }) {
                     bookletChoices.forEach { value ->
                         DropdownMenuItem(
@@ -194,7 +186,7 @@ private fun OcrBookletDraftCard(
                 }
             }
         }
-        TextButton(onClick = onToggle) { Text(if (expanded) "Hücreleri gizle ⌃" else "Hücreleri göster ⌄") }
+        TextButton(onClick = onToggle) { Text(if (expanded) "Hücreleri gizle" else "Hücreleri göster") }
 
         if (expanded) {
             sections.forEach { section ->
@@ -202,17 +194,16 @@ private fun OcrBookletDraftCard(
                 val doubtful = (1..section.questionIds.size).count { draft.review(section, it) == OcrCellReview.NEEDS_CHECK }
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${section.label} · ${section.questionIds.size} soru",
+                        "${section.label}, ${section.questionIds.size} soru",
                         modifier = Modifier.weight(1f),
-                        fontSize = OptikTextSize.body,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleSmall
                     )
                     if (doubtful > 0) {
                         TextButton(onClick = { onChange(draft.withConfirmedSection(section)) }) {
                             Text("$doubtful hücreyi onayla", fontSize = OptikTextSize.micro)
                         }
                     } else if (subjectPending == 0) {
-                        Text("✓", color = OptikTheme.status.success.content, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Rounded.Check, contentDescription = "Tamam", tint = OptikTheme.result.correct)
                     }
                 }
                 section.questionIds.indices.toList().chunked(CELLS_PER_ROW).forEach { rowIndices ->
@@ -239,7 +230,7 @@ private fun OcrBookletDraftCard(
         val original = draft.originalCell(section, number)
         AlertDialog(
             onDismissRequest = { editing = null },
-            title = { Text("${section.label} · $number. soru") },
+            title = { Text("${section.label}, $number. soru") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val read = original?.choice
@@ -247,7 +238,7 @@ private fun OcrBookletDraftCard(
                     Text(
                         when {
                             read == null -> "Okuyucu bu hücreyi okuyamadı."
-                            note != null -> "Okunan: $read · $note"
+                            note != null -> "Okunan: $read ($note)"
                             else -> "Okunan: $read"
                         },
                         fontSize = OptikTextSize.small,
@@ -255,24 +246,15 @@ private fun OcrBookletDraftCard(
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         section.allowedChoices.sorted().forEach { choice ->
-                            val selected = draft.answers[questionId] == choice
-                            Surface(
-                                modifier = Modifier.size(46.dp).clickable {
+                            AnswerBubble(
+                                choice,
+                                selected = draft.answers[questionId] == choice,
+                                onClick = {
                                     onChange(draft.withAnswer(questionId, choice))
                                     editing = null
                                 },
-                                shape = CircleShape,
-                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                border = BorderStroke(
-                                    if (selected) OptikBorder.regular else OptikBorder.hairline,
-                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                )
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(choice, fontSize = OptikTextSize.bodyLarge, fontWeight = FontWeight.Bold)
-                                }
-                            }
+                                size = 46.dp
+                            )
                         }
                     }
                 }
@@ -298,13 +280,14 @@ private fun OcrAnswerCell(
 ) {
     val status = OptikTheme.status
     val (container, content) = when (review) {
-        OcrCellReview.CLEAN -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurface
+        OcrCellReview.CLEAN -> quietFill() to MaterialTheme.colorScheme.onSurface
         OcrCellReview.NEEDS_CHECK -> status.warning.container to status.warning.content
         OcrCellReview.EMPTY -> status.danger.container to status.danger.content
     }
     Surface(
-        modifier = modifier.height(44.dp).clickable(onClick = onClick),
-        shape = OptikShape.sm,
+        onClick = onClick,
+        modifier = modifier.height(44.dp),
+        shape = OptikShape.xs,
         color = container,
         contentColor = content
     ) {
@@ -313,9 +296,9 @@ private fun OcrAnswerCell(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("$number", fontSize = OptikTextSize.micro, textAlign = TextAlign.End)
+            Text("$number", style = MaterialTheme.typography.labelSmall)
             Spacer(Modifier.size(5.dp))
-            Text(answer ?: "–", fontSize = OptikTextSize.bodyLarge, fontWeight = FontWeight.Bold)
+            Text(answer ?: "–", style = MaterialTheme.typography.titleSmall)
         }
     }
 }

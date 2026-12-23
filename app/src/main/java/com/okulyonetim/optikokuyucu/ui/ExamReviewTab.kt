@@ -2,26 +2,28 @@ package com.okulyonetim.optikokuyucu.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.exam.ExamParticipant
 import com.okulyonetim.optikokuyucu.exam.ExamReviewItem
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
 
 /** What is still open before the results can be trusted: unclear papers and papers never read. */
@@ -35,45 +37,56 @@ internal fun ExamReviewTab(
     onConfirm: (ExamReviewItem) -> Unit
 ) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = OptikSpacing.page, top = OptikSpacing.sm, end = OptikSpacing.page, bottom = OptikSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)
     ) {
         if (items.isEmpty()) {
             item {
                 ProductEmptyState(
                     title = if (hasPapers) "Kontrol bekleyen kağıt yok" else "Henüz kağıt okunmadı",
                     body = if (hasPapers) {
-                        "Okunan bütün kağıtlar net. Sonuçları raporlayabilirsiniz."
+                        "Okunan bütün kağıtlar net. Sonuçları raporlayabilirsin."
                     } else {
-                        "Okunamayan numaralar ve şüpheli işaretler burada listelenecek."
+                        "Okunamayan numaralar ve şüpheli işaretler burada listelenir."
                     }
                 )
             }
         } else {
-            item { SectionTitle("Kontrol bekleyen kağıtlar", "Kağıda dokunup eksik bilgiyi düzeltin.") }
-            items(items, key = { it.scanRecordId }) { item ->
-                ProductCompactCard(modifier = Modifier.fillMaxWidth(), onClick = { onOpenPaper(item.scanRecordId) }) {
+            item {
+                ProductSectionTitle(
+                    title = "Kontrol bekleyen ${items.size} kağıt",
+                    supporting = "Kağıda dokunup eksiği düzelt.",
+                    modifier = Modifier.padding(bottom = OptikSpacing.sm)
+                )
+            }
+            itemsIndexed(items, key = { _, item -> item.scanRecordId }) { index, item ->
+                ProductPanel(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = OptikShape.segment(index, items.size),
+                    onClick = { onOpenPaper(item.scanRecordId) }
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = OptikSpacing.lg, end = OptikSpacing.md).padding(vertical = OptikSpacing.md),
+                        horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(item.studentLabel, fontSize = OptikTextSize.body, fontWeight = FontWeight.SemiBold)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+                            Text(item.studentLabel, style = MaterialTheme.typography.titleSmall)
                             item.reasons.forEach { reason ->
-                                Text(
-                                    reason,
-                                    fontSize = OptikTextSize.small,
-                                    color = OptikTheme.status.warning.content
-                                )
+                                Text(reason, style = MaterialTheme.typography.bodySmall, color = OptikTheme.status.warning.content)
                             }
                         }
                         if (item.canConfirm) {
-                            OutlinedButton(onClick = { onConfirm(item) }, shape = OptikShape.md) {
-                                Text("Doğru", fontSize = OptikTextSize.small)
+                            ProductSecondaryButton(onClick = { onConfirm(item) }) {
+                                Text("Doğru", style = MaterialTheme.typography.labelLarge)
                             }
                         } else {
-                            Text("›", fontSize = OptikTextSize.heading, color = MaterialTheme.colorScheme.primary)
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -81,26 +94,37 @@ internal fun ExamReviewTab(
         }
 
         if (hasParticipants) {
+            val byClass = unread.groupBy { it.className }.toList()
             item {
-                SectionTitle(
-                    if (unread.isEmpty()) "Bütün öğrencilerin kağıdı okundu" else "Kağıdı okunmayan ${unread.size} öğrenci",
-                    if (unread.isEmpty()) "Seçilen katılımcıların tamamı tarandı." else "Sınava girmemiş veya kağıdı atlanmış olabilir."
+                ProductSectionTitle(
+                    title = if (unread.isEmpty()) "Bütün öğrencilerin kağıdı okundu" else "Kağıdı okunmayan ${unread.size} öğrenci",
+                    supporting = if (unread.isEmpty()) null else "Sınava girmemiş ya da kağıdı atlanmış olabilir.",
+                    modifier = Modifier.padding(top = OptikSpacing.lg, bottom = OptikSpacing.sm)
                 )
             }
-            unread.groupBy { it.className }.forEach { (className, students) ->
-                item(key = "unread-$className") {
-                    ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text("$className · ${students.size} öğrenci", fontSize = OptikTextSize.small, fontWeight = FontWeight.SemiBold)
-                            students.forEach { student ->
+            itemsIndexed(byClass, key = { _, entry -> "unread-${entry.first}" }) { index, (className, students) ->
+                ProductPanel(modifier = Modifier.fillMaxWidth(), shape = OptikShape.segment(index, byClass.size)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = OptikSpacing.lg, vertical = OptikSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+                            Text(className, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            Text(
+                                "${students.size} öğrenci",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        students.forEach { student ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md)) {
                                 Text(
-                                    "${student.studentNumber} · ${student.studentName}",
-                                    fontSize = OptikTextSize.small,
+                                    student.studentNumber,
+                                    modifier = Modifier.width(48.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                Text(student.studentName, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -108,20 +132,11 @@ internal fun ExamReviewTab(
             }
         } else if (hasPapers) {
             item {
-                ProductEmptyState(
-                    title = "Eksik öğrenci listesi kapalı",
-                    body = "Sınavı düzenleyip katılımcı sınıfları seçerseniz kağıdı okunmayan öğrenciler burada görünür."
+                ProductNotice(
+                    "Kağıdı okunmayan öğrencileri görmek için sınavı düzenleyip katılımcı sınıfları seç.",
+                    Modifier.padding(top = OptikSpacing.lg)
                 )
             }
         }
-        item { Spacer(Modifier.height(12.dp)) }
-    }
-}
-
-@Composable
-private fun SectionTitle(title: String, description: String) {
-    Column(modifier = Modifier.padding(top = 4.dp)) {
-        Text(title, fontSize = OptikTextSize.title, fontWeight = FontWeight.Bold)
-        Text(description, fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -1,30 +1,33 @@
 package com.okulyonetim.optikokuyucu.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,13 +37,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.exam.Exam
 import com.okulyonetim.optikokuyucu.exam.ExamStatus
@@ -52,11 +50,8 @@ import com.okulyonetim.optikokuyucu.school.SchoolExamCatalogStore
 import com.okulyonetim.optikokuyucu.school.SchoolExamListItem
 import com.okulyonetim.optikokuyucu.school.SchoolPortalManager
 import com.okulyonetim.optikokuyucu.text.TurkishText
-import com.okulyonetim.optikokuyucu.ui.theme.OptikBorder
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -252,119 +247,101 @@ fun ExamListScreen(
         matchesQuery && matchesFilter
     }
 
+    val listState = rememberLazyListState()
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            ProductTopBar(title = "Sınavlar", showAutomaticBack = false)
+        topBar = { ProductTopBar(title = "Sınavlar", actions = { ProductThemeToggle() }) },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onNewExam,
+                expanded = !listState.canScrollBackward,
+                icon = { Icon(Icons.Rounded.Add, contentDescription = "Yeni sınav") },
+                text = { Text("Yeni sınav", style = MaterialTheme.typography.titleSmall) },
+                shape = OptikShape.lg,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
         }
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            state = listState,
+            contentPadding = PaddingValues(bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("${allItems.size} sınav", fontSize = OptikTextSize.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(
-                        when {
-                            profile?.admin == true -> "Tüm kullanıcı sınavları"
-                            profile != null -> "Kendi sınavlarınız ve herkese açık sınavlar"
-                            else -> "Sınavlarınızı yönetin"
-                        },
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            item(key = "arama") {
+                Column(
+                    modifier = Modifier.padding(horizontal = OptikSpacing.page).padding(bottom = OptikSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
+                ) {
+                    ProductSearchField(query, { query = it }, "Sınav, sahibi veya klasör ara")
+                    Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+                        ProductFilterPill("Tümü", allItems.size, filter == ExamListFilter.ALL) { filter = ExamListFilter.ALL }
+                        ProductFilterPill(
+                            "Bekliyor",
+                            allItems.count { it.localExam == null || it.localExam.status == ExamStatus.WAITING },
+                            filter == ExamListFilter.WAITING
+                        ) { filter = ExamListFilter.WAITING }
+                        ProductFilterPill(
+                            "Okundu",
+                            allItems.count { it.localExam?.status == ExamStatus.READ },
+                            filter == ExamListFilter.READ
+                        ) { filter = ExamListFilter.READ }
+                    }
                 }
-                Button(onClick = onNewExam, shape = OptikShape.md) {
-                    Text("＋ Yeni Sınav", fontSize = OptikTextSize.small, fontWeight = FontWeight.Bold)
-                }
-            }
-
-            OutlinedTextField(
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text("Sınav, sahibi veya klasör ara", fontSize = OptikTextSize.small) },
-                leadingIcon = { Text("⌕", fontSize = OptikTextSize.heading) },
-                shape = OptikShape.lg
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ProductFilterPill("Tümü", allItems.size, filter == ExamListFilter.ALL) { filter = ExamListFilter.ALL }
-                ProductFilterPill(
-                    "Okundu",
-                    allItems.count { it.localExam?.status == ExamStatus.READ },
-                    filter == ExamListFilter.READ
-                ) { filter = ExamListFilter.READ }
-                ProductFilterPill(
-                    "Bekliyor",
-                    allItems.count { it.localExam == null || it.localExam.status == ExamStatus.WAITING },
-                    filter == ExamListFilter.WAITING
-                ) { filter = ExamListFilter.WAITING }
             }
 
             if (!loaded) {
-                ProductLoadingState("Sınavlar yükleniyor…")
+                item(key = "yükleniyor") { ProductLoadingState("Sınavlar yükleniyor…", Modifier.fillParentMaxHeight(0.5f)) }
             } else if (filtered.isEmpty()) {
-                ProductEmptyState(
-                    title = if (allItems.isEmpty()) "Henüz görünür sınav yok" else "Filtreye uygun sınav bulunamadı",
-                    body = if (allItems.isEmpty()) "Yeni Sınav ile ilk sınavınızı oluşturabilirsiniz."
-                    else "Arama metnini veya durum filtresini değiştirin."
-                )
+                item(key = "boş") {
+                    ProductEmptyState(
+                        title = if (allItems.isEmpty()) "Henüz sınav yok" else "Uygun sınav bulunamadı",
+                        body = if (allItems.isEmpty()) "Yeni sınav düğmesiyle ilk sınavını oluştur."
+                        else "Aramayı veya durum seçimini değiştir."
+                    )
+                }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(filtered, key = { it.summary.id }) { item ->
-                        val local = item.localExam
-                        val canModify = when {
-                            profile == null -> local != null
-                            local != null -> SchoolContentAccess.canModifyExam(local, profile)
-                            else -> profile.admin || item.summary.ownerUid == profile.uid
-                        }
-                        ExamListCard(
-                            item = item,
-                            canEdit = canModify && local != null,
-                            canDelete = canModify,
-                            canReport = local != null,
-                            canInformParents = canModify && local != null,
-                            canPublish = profile?.admin == true,
-                            onClick = {
-                                if (local != null) onOpenExam(local.id)
-                                else feedback.info("Bu sınav başka bir cihazdan geldi; bulut özeti salt okunur.")
-                            },
-                            onEdit = {
-                                actionExamId = item.summary.id
-                                subScreen = ExamListSubScreen.EDIT
-                            },
-                            onDelete = { pendingDelete = item },
-                            onReport = {
-                                actionExamId = item.summary.id
-                                subScreen = ExamListSubScreen.REPORT
-                            },
-                            onTogglePublic = { togglePublic(item) },
-                            onInformParents = {
-                                actionExamId = item.summary.id
-                                subScreen = ExamListSubScreen.PARENT_SHARE
-                            }
-                        )
+                itemsIndexed(filtered, key = { _, item -> item.summary.id }) { index, item ->
+                    val local = item.localExam
+                    val canModify = when {
+                        profile == null -> local != null
+                        local != null -> SchoolContentAccess.canModifyExam(local, profile)
+                        else -> profile.admin || item.summary.ownerUid == profile.uid
                     }
-                    item { Spacer(Modifier.height(12.dp)) }
+                    ExamRow(
+                        item = item,
+                        shape = OptikShape.segment(index, filtered.size),
+                        modifier = Modifier.padding(horizontal = OptikSpacing.page),
+                        onClick = {
+                            if (local != null) onOpenExam(local.id)
+                            else feedback.info("Bu sınav başka bir cihazdan geldi; bulut özeti salt okunur.")
+                        },
+                        menu = {
+                            ExamRowMenu(
+                                isPublic = item.summary.isPublic,
+                                canEdit = canModify && local != null,
+                                canDelete = canModify,
+                                canReport = local != null,
+                                canInformParents = canModify && local != null,
+                                canPublish = profile?.admin == true,
+                                onEdit = {
+                                    actionExamId = item.summary.id
+                                    subScreen = ExamListSubScreen.EDIT
+                                },
+                                onDelete = { pendingDelete = item },
+                                onReport = {
+                                    actionExamId = item.summary.id
+                                    subScreen = ExamListSubScreen.REPORT
+                                },
+                                onTogglePublic = { togglePublic(item) },
+                                onInformParents = {
+                                    actionExamId = item.summary.id
+                                    subScreen = ExamListSubScreen.PARENT_SHARE
+                                }
+                            )
+                        }
+                    )
                 }
             }
         }
@@ -372,148 +349,42 @@ fun ExamListScreen(
 }
 
 @Composable
-private fun ExamListCard(
-    item: SchoolExamListItem,
+private fun ExamRowMenu(
+    isPublic: Boolean,
     canEdit: Boolean,
     canDelete: Boolean,
     canReport: Boolean,
     canInformParents: Boolean,
     canPublish: Boolean,
-    onClick: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onReport: () -> Unit,
     onTogglePublic: () -> Unit,
     onInformParents: () -> Unit
 ) {
-    val exam = item.localExam
-    val summary = item.summary
-    val read = exam?.status == ExamStatus.READ
-    var menuOpen by remember(item.summary.id) { mutableStateOf(false) }
-
-    val examAccent = productAccentColor(summary.name.ifBlank { summary.id })
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = OptikShape.lg,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(OptikBorder.strong, examAccent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(OptikShape.md)
-                        .background(productAccentBrush(summary.name.ifBlank { summary.id })),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("▤", fontSize = OptikTextSize.heading, fontWeight = FontWeight.Bold, color = Color.White)
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(summary.name, fontSize = OptikTextSize.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        buildString {
-                            append(formatExamDate(summary.examDateEpochDay))
-                            if (summary.schoolName.isNotBlank()) append(" · ${summary.schoolName}")
-                        },
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                ProductStatusBadge(
-                    text = when {
-                        exam == null -> "BULUT"
-                        read -> "OKUNDU"
-                        else -> "BEKLİYOR"
-                    },
-                    tone = when {
-                        exam == null -> ProductBadgeTone.NEUTRAL
-                        read -> ProductBadgeTone.GREEN
-                        else -> ProductBadgeTone.ORANGE
-                    }
+    var open by remember { mutableStateOf(false) }
+    fun run(action: () -> Unit): () -> Unit = {
+        open = false
+        action()
+    }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = "Sınav seçenekleri", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = OptikShape.md) {
+            ProductMenuItem("Düzenle", Icons.Rounded.Edit, enabled = canEdit, onClick = run(onEdit))
+            ProductMenuItem("Rapor oluştur", Icons.Rounded.BarChart, enabled = canReport, onClick = run(onReport))
+            ProductMenuItem("Velilere gönder", Icons.AutoMirrored.Rounded.Send, enabled = canInformParents, onClick = run(onInformParents))
+            if (canPublish) {
+                ProductMenuItem(
+                    if (isPublic) "Özel yap" else "Herkese aç",
+                    if (isPublic) Icons.Rounded.Lock else Icons.Rounded.Public,
+                    onClick = run(onTogglePublic)
                 )
-                Box {
-                    Surface(
-                        modifier = Modifier.size(36.dp).clickable { menuOpen = true },
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        shape = OptikShape.sm
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("⋮", fontSize = OptikTextSize.heading, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    DropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Düzenle") },
-                            enabled = canEdit,
-                            onClick = { menuOpen = false; onEdit() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Rapor") },
-                            enabled = canReport,
-                            onClick = { menuOpen = false; onReport() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Veli Bilgilendirme") },
-                            enabled = canInformParents,
-                            onClick = { menuOpen = false; onInformParents() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (summary.isPublic) "Özel Yap" else "Herkese Açık Yap") },
-                            enabled = canPublish,
-                            onClick = { menuOpen = false; onTogglePublic() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Sil", color = if (canDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
-                            enabled = canDelete,
-                            onClick = { menuOpen = false; onDelete() }
-                        )
-                    }
-                }
             }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    buildString {
-                        if (summary.ownerName.isNotBlank()) append(summary.ownerName)
-                        if (summary.isPublic) {
-                            if (isNotBlank()) append(" · ")
-                            append("Herkese açık")
-                        }
-                        if (exam == null) {
-                            if (isNotBlank()) append(" · ")
-                            append("Bulut")
-                        } else {
-                            if (isNotBlank()) append(" · ")
-                            append("${exam.papers.size} kağıt")
-                        }
-                    }.ifBlank { "Kişisel sınav" },
-                    modifier = Modifier.weight(1f),
-                    fontSize = OptikTextSize.micro,
-                    color = if (summary.isPublic) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text("Seçenekler ⋮", fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (canDelete) {
+                ProductMenuItem("Sil", Icons.Rounded.DeleteOutline, destructive = true, onClick = run(onDelete))
             }
         }
     }
 }
-
-private fun formatExamDate(epochDay: Long): String = runCatching {
-    LocalDate.ofEpochDay(epochDay).format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
-}.getOrDefault("-")

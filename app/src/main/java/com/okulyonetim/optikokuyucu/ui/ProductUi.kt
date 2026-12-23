@@ -1,46 +1,37 @@
 package com.okulyonetim.optikokuyucu.ui
 
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Assignment
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.People
-import androidx.compose.material.icons.rounded.RadioButtonChecked
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PriorityHigh
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,37 +39,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.okulyonetim.optikokuyucu.settings.AppSettingsRepository
 import com.okulyonetim.optikokuyucu.settings.AppThemeMode
-import com.okulyonetim.optikokuyucu.ui.theme.OptikAccents
 import com.okulyonetim.optikokuyucu.ui.theme.OptikBorder
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
 
-// Ürün arayüzü bileşenleri (üst çubuk, kartlar, rozetler, alt gezinme). Renk, yazı tipi, şekil ve
-// boşluk kararları ui/theme paketindedir; bu dosya yalnızca onları kullanır.
-
-/** Verilen metne (isim, başlık vb.) göre sabit, okul temalı bir gradyan üretir. */
-fun productAccentBrush(seed: String): Brush = OptikAccents.forSeed(seed).brush
-
-/**
- * Verilen metne göre sabit bir vurgu tonu üretir (kart kenarlıkları, rozet metinleri için). Ton,
- * hem açık hem koyu zeminde okunacak orta parlaklıktadır.
- */
-fun productAccentColor(seed: String): Color = OptikAccents.forSeed(seed).tone
+// Ürün arayüzünün ortak yüzeyleri: yaprak, liste satırı, rozet, sayı şeridi, boş durum. Çubuklar ve
+// sekmeler ProductBars.kt, düğme ve alanlar ProductControls.kt, baloncuk şeridi BubbleStrip.kt
+// dosyasındadır. Renk, yazı tipi, şekil ve boşluk kararları ui/theme paketindedir.
 
 class ProductThemeController internal constructor(
     val mode: AppThemeMode,
@@ -93,14 +73,6 @@ class ProductThemeController internal constructor(
 }
 
 val LocalProductThemeController = staticCompositionLocalOf<ProductThemeController?> { null }
-
-enum class ProductTab {
-    HOME,
-    EXAMS,
-    STUDENTS,
-    FORMS,
-    SETTINGS
-}
 
 @Composable
 fun OptikProductTheme(content: @Composable () -> Unit) {
@@ -137,453 +109,308 @@ fun OptikProductTheme(content: @Composable () -> Unit) {
     }
 }
 
-/** Uygulamanın ana vurgu alanları için ortak indigo-cyan hero yüzeyi. */
+/**
+ * Hem yaprak hem sayfa zemini üzerinde duran sessiz dolgu (düğme, simge kutusu, pasif seçenek).
+ * Metin renginin saydamıdır; hangi zemine konursa konsun ayrışır.
+ */
 @Composable
-fun ProductHeroCard(
+@ReadOnlyComposable
+internal fun quietFill(): Color =
+    MaterialTheme.colorScheme.onSurface.copy(alpha = if (OptikTheme.isDark) 0.10f else 0.06f)
+
+/** Puan, net, sıra gibi rakamlar: başlık kesimi, sıkı satır. */
+@Composable
+@ReadOnlyComposable
+internal fun numeralStyle(size: TextUnit, weight: FontWeight = FontWeight.SemiBold): TextStyle =
+    MaterialTheme.typography.headlineSmall.copy(fontSize = size, fontWeight = weight)
+
+/** İçerik zaten bir yaprağın üzerinde mi? İç içe yapraklar ve seçenekler buna göre ton değiştirir. */
+internal val LocalOnPanel = staticCompositionLocalOf { false }
+
+/** Seçilmemiş seçeneklerin ve iç içe yaprakların dolgusu: sayfada kağıt rengi, yaprakta sessiz ton. */
+@Composable
+@ReadOnlyComposable
+internal fun restingFill(): Color = if (LocalOnPanel.current) quietFill() else MaterialTheme.colorScheme.surface
+
+/**
+ * İçeriğin durduğu yaprak. Çizgisi ve gölgesi yoktur; sayfa zemininden tonla ayrılır. Çizgi yalnız
+ * [selected] durumunda görünür, böylece seçili olan bir bakışta bulunur.
+ */
+@Composable
+fun ProductPanel(
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    shape: Shape = OptikShape.lg,
+    color: Color = restingFill(),
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(OptikShape.xl)
-            .background(OptikTheme.colors.heroBrush)
-    ) {
+    val body: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalOnPanel provides true) { Column(content = content) }
+    }
+    val border = if (selected) BorderStroke(OptikBorder.strong, MaterialTheme.colorScheme.primary) else null
+    if (onClick == null) {
+        Surface(modifier = modifier, shape = shape, color = color, contentColor = contentColor, border = border, content = body)
+    } else {
+        Surface(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = shape,
+            color = color,
+            contentColor = contentColor,
+            border = border,
+            content = body
+        )
+    }
+}
+
+/** Sayfanın başındaki özet: sınavın veya öğrencinin durumu ve varsa asıl iş. Sayfada bir tane olur. */
+@Composable
+fun ProductSummaryPanel(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    ProductPanel(modifier = modifier.fillMaxWidth(), onClick = onClick) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.lg),
             content = content
         )
     }
 }
 
-// Belirgin, her iki modda da görünür 2dp kenarlık. "lightControlBorder" adı korunuyor
-// (birçok çağrı noktası tarafından kullanılıyor) ama artık koyu modda da kenarlık çiziyor.
+/**
+ * Liste satırı. Ardışık satırlar [OptikShape.segment] ile tek yaprak gibi durur; satır araları
+ * [OptikSpacing.segment] kadardır.
+ */
 @Composable
-private fun lightControlBorder(): BorderStroke {
-    return BorderStroke(OptikBorder.regular, MaterialTheme.colorScheme.primary.copy(alpha = 0.48f))
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ProductTopBar(
+fun ProductListRow(
     title: String,
-    leadingText: String? = null,
-    onLeadingClick: (() -> Unit)? = null,
-    actionText: String = "⋮",
-    onActionClick: (() -> Unit)? = null,
-    showAutomaticBack: Boolean = true,
-    includeStatusBarPadding: Boolean = true
+    modifier: Modifier = Modifier,
+    supporting: String? = null,
+    shape: Shape = OptikShape.lg,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    titleMaxLines: Int = 1,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
-    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-    val themeController = LocalProductThemeController.current
-    val rootTabTitle = title == "Sınavlar" || title == "Öğrenciler" || title == "Ayarlar" || title == "Optik Formlar"
-    val automaticBackEnabled = showAutomaticBack || title == "Sınavlar"
-    val resolvedLeadingText = when {
-        leadingText != null -> leadingText
-        automaticBackEnabled && dispatcher != null -> "‹"
-        else -> null
-    }
-    val resolvedLeadingClick = when {
-        onLeadingClick != null -> onLeadingClick
-        automaticBackEnabled && dispatcher != null -> ({ dispatcher.onBackPressed() })
-        else -> null
-    }
-    val resolvedActionText = actionText.takeIf { onActionClick != null }
-    val compactRowModifier = Modifier
-        .fillMaxWidth()
-        .height(48.dp)
-        .padding(horizontal = 4.dp)
-    val rowModifier = if (includeStatusBarPadding && !rootTabTitle) {
-        Modifier.statusBarsPadding().then(compactRowModifier)
-    } else {
-        compactRowModifier
-    }
-
-    val onHero = OptikTheme.colors.onHero
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(OptikTheme.colors.heroBrush)
+    ProductPanel(
+        modifier = modifier.fillMaxWidth(),
+        onClick = onClick,
+        enabled = enabled,
+        selected = selected,
+        shape = shape
     ) {
-        Box(modifier = rowModifier) {
-            Row(
-                modifier = Modifier.align(Alignment.CenterStart),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                HeaderAction(text = resolvedLeadingText, onClick = resolvedLeadingClick, onGradient = true)
-            }
-            Text(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 118.dp),
-                text = title,
-                color = onHero,
-                fontSize = OptikTextSize.title,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (resolvedActionText != null && onActionClick != null) {
-                    HeaderAction(text = resolvedActionText, onClick = onActionClick, onGradient = true)
-                }
-                if (themeController != null) {
-                    HeaderAction(
-                        text = if (themeController.isDark) "☀" else "☾",
-                        onClick = { themeController.toggleLightDark() },
-                        onGradient = true
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 64.dp)
+                .padding(horizontal = OptikSpacing.lg, vertical = OptikSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            leading?.invoke()
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = titleMaxLines,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!supporting.isNullOrBlank()) {
+                    Text(
+                        supporting,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
+            trailing?.invoke(this)
         }
     }
 }
 
-/** Başlık çubuğundaki simge-metin düğmeleri ekran okuyucuda anlamlı okunsun. */
-internal fun headerActionDescription(text: String): String = when (text) {
-    "‹" -> "Geri"
-    "↻" -> "Yenile"
-    "⋮" -> "Diğer işlemler"
-    "☀" -> "Açık temaya geç"
-    "☾" -> "Koyu temaya geç"
-    else -> text
-}
-
+/** Sayfa içindeki bölüm başlığı; isteğe bağlı açıklama ve sağda tek işlem. */
 @Composable
-private fun HeaderAction(text: String?, onClick: (() -> Unit)?, onGradient: Boolean = false) {
-    val actionWidth = 54.dp
-    val actionHeight = 44.dp
-    val onHero = OptikTheme.colors.onHero
-    val fgColor = if (onGradient) onHero else MaterialTheme.colorScheme.primary
-    val border = if (onGradient) {
-        BorderStroke(OptikBorder.strong, onHero.copy(alpha = 0.55f))
-    } else {
-        lightControlBorder()
-    }
-    if (text != null && onClick != null) {
-        Surface(
-            modifier = Modifier
-                .size(width = actionWidth, height = actionHeight)
-                .semantics(mergeDescendants = true) { contentDescription = headerActionDescription(text) }
-                .clickable(role = Role.Button, onClick = onClick),
-            color = Color.Transparent,
-            contentColor = fgColor,
-            shape = OptikShape.md,
-            border = border
-        ) {
-            Box(contentAlignment = Alignment.Center) {
+fun ProductSectionTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+    supporting: String? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(start = OptikSpacing.xs, top = OptikSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (!supporting.isNullOrBlank()) {
                 Text(
-                    text = text,
-                    color = fgColor,
-                    fontSize = when {
-                        text.length > 2 -> OptikTextSize.body
-                        text == "‹" -> OptikTextSize.hero
-                        text == "☀" || text == "☾" -> OptikTextSize.display
-                        else -> OptikTextSize.display
-                    },
-                    fontWeight = if (text.length > 2) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip
+                    supporting,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
-    } else {
-        Spacer(Modifier.size(width = actionWidth, height = actionHeight))
+        trailing?.invoke(this)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SettingsAppearanceSheet(
-    themeController: ProductThemeController,
-    onDismiss: () -> Unit
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text("Görünüm", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Uygulamanın açık/koyu görünümünü seçin.",
-                fontSize = OptikTextSize.small,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                ThemeModeButton(Modifier.weight(1f), "Sistem", AppThemeMode.SYSTEM, themeController)
-                ThemeModeButton(Modifier.weight(1f), "Açık", AppThemeMode.LIGHT, themeController)
-                ThemeModeButton(Modifier.weight(1f), "Koyu", AppThemeMode.DARK, themeController)
-            }
-            Text(
-                "Tema değişikliği anında uygulanır ve cihazda saklanır.",
-                fontSize = OptikTextSize.micro,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(18.dp))
-        }
-    }
-}
-
-@Composable
-private fun ThemeModeButton(
-    modifier: Modifier,
-    label: String,
-    mode: AppThemeMode,
-    controller: ProductThemeController
-) {
-    if (controller.mode == mode) {
-        FilledTonalButton(
-            modifier = modifier,
-            onClick = { controller.setMode(mode) },
-            border = lightControlBorder()
-        ) { Text(label, fontSize = OptikTextSize.small) }
-    } else {
-        OutlinedButton(
-            modifier = modifier,
-            onClick = { controller.setMode(mode) },
-            border = BorderStroke(OptikBorder.strong, MaterialTheme.colorScheme.outline)
-        ) { Text(label, fontSize = OptikTextSize.small) }
-    }
-}
-
-@Composable
-fun ProductSearchField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    modifier: Modifier = Modifier
-) {
-    OutlinedTextField(
-        modifier = modifier.fillMaxWidth(),
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        placeholder = {
-            Text(
-                text = placeholder,
-                fontSize = OptikTextSize.body,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        leadingIcon = {
-            Text(
-                text = "⌕",
-                fontSize = OptikTextSize.heading,
-                color = MaterialTheme.colorScheme.primary
-            )
-        },
-        textStyle = MaterialTheme.typography.bodyMedium,
-        shape = OptikShape.md
-    )
-}
-
-/**
- * Belirgin, 2dp kenarlıklı kart. [accentColor] verilirse kenarlık o renkte olur
- * (ör. öğrenci/sınav kartlarında isme göre sabit bir okul rengi); verilmezse
- * nötr ama yine de belirgin bir kenarlık kullanılır.
- */
-@Composable
-fun ProductCompactCard(
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    accentColor: Color? = null,
-    content: @Composable () -> Unit
-) {
-    val resolvedModifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier
-    val light = !OptikTheme.isDark
-    val borderColor = accentColor
-        ?: if (light) MaterialTheme.colorScheme.outline.copy(alpha = 0.85f) else MaterialTheme.colorScheme.outlineVariant
-    Surface(
-        modifier = resolvedModifier,
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = OptikShape.md,
-        border = BorderStroke(OptikBorder.regular, borderColor),
-        tonalElevation = 0.dp,
-        shadowElevation = if (light) 1.dp else 0.dp
-    ) {
-        content()
-    }
-}
-
+/** Başlığı ve açıklaması olan ayar bölümü. */
 @Composable
 fun ProductSettingsSection(
     title: String,
     description: String? = null,
     modifier: Modifier = Modifier,
-    accentColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    ProductCompactCard(modifier = modifier.fillMaxWidth(), accentColor = accentColor) {
+    ProductPanel(modifier = modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            modifier = Modifier.fillMaxWidth().padding(OptikSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
         ) {
-            Text(
-                text = title,
-                fontSize = OptikTextSize.body,
-                fontWeight = FontWeight.SemiBold
-            )
-            if (!description.isNullOrBlank()) {
-                Text(
-                    text = description,
-                    fontSize = OptikTextSize.micro,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (!description.isNullOrBlank()) {
+                    Text(
+                        description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             content()
         }
     }
 }
 
-@Composable
-fun ProductSettingsLink(
-    symbol: String,
-    title: String,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    if (title == "Optik Formlar" || title == "Gelişmiş Araçlar") return
-
-    ProductCompactCard(
-        modifier = modifier.fillMaxWidth(),
-        onClick = onClick
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ProductInitialBadge(symbol)
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
-            ) {
-                Text(title, fontSize = OptikTextSize.body, fontWeight = FontWeight.SemiBold)
-                Text(
-                    description,
-                    fontSize = OptikTextSize.micro,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text("›", fontSize = OptikTextSize.heading, color = MaterialTheme.colorScheme.primary)
-        }
-    }
-}
-
+/** Yan yana en çok dört sayı. Sayılar aynı renktedir; anlam rengi yalnız doğru/yanlış için kullanılır. */
 @Composable
 fun ProductMetricStrip(
     metrics: List<Pair<String, String>>,
     modifier: Modifier = Modifier
 ) {
-    ProductCompactCard(modifier = modifier.fillMaxWidth()) {
+    ProductPanel(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth().padding(horizontal = OptikSpacing.lg, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md)
         ) {
-            metrics.take(4).forEach { (label, value) ->
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                ) {
-                    Text(
-                        text = value,
-                        fontSize = OptikTextSize.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = productAccentColor(label),
-                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-                    )
-                    Text(
-                        text = label,
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            metrics.take(4).forEach { (label, value) -> ProductMetric(label, value, Modifier.weight(1f)) }
         }
     }
 }
 
+@Composable
+fun ProductMetric(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    size: TextUnit = OptikTextSize.heading
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+        Text(value, style = numeralStyle(size), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            fontSize = OptikTextSize.micro,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** Boş durum: ne olduğunu ve sırada ne yapılacağını söyler, varsa işi başlatan düğmeyi taşır. */
 @Composable
 fun ProductEmptyState(
     title: String,
     body: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null
 ) {
-    ProductCompactCard(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = OptikTextSize.body)
-            Text(body, fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = OptikSpacing.xl, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            repeat(5) {
+                Box(
+                    Modifier
+                        .size(14.dp)
+                        .background(quietFill(), CircleShape)
+                )
+            }
+        }
+        Spacer(Modifier.height(OptikSpacing.xs))
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Text(
+            body,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        if (action != null) {
+            Spacer(Modifier.height(OptikSpacing.xs))
+            action()
         }
     }
 }
 
-/** İsme/metne göre sabit okul-temalı bir gradyanla boyanan baş harf rozeti. */
+/** Öğrencinin baş harfleri, sıra numarası veya kitapçık harfi. */
 @Composable
 fun ProductInitialBadge(
     text: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    emphasized: Boolean = false
 ) {
     Box(
         modifier = modifier
-            .size(36.dp)
-            .background(productAccentBrush(text), OptikShape.md),
+            .size(40.dp)
+            .background(if (emphasized) MaterialTheme.colorScheme.primary else quietFill(), CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = OptikTextSize.bodyLarge, fontWeight = FontWeight.Bold, color = OptikTheme.colors.onHero)
+        Text(
+            text,
+            style = numeralStyle(OptikTextSize.body),
+            color = if (emphasized) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
     }
 }
 
+/** Liste satırının başındaki simge kutusu. */
 @Composable
-fun ProductFilterPill(
-    label: String,
-    count: Int? = null,
-    selected: Boolean,
-    onClick: () -> Unit
+fun ProductIconBadge(
+    icon: ImageVector,
+    modifier: Modifier = Modifier
 ) {
-    val text = if (count == null) label else "$label  $count"
-    if (selected) {
-        Box(
-            modifier = Modifier
-                .clip(OptikShape.md)
-                .background(productAccentBrush(label))
-                .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), OptikShape.md)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 9.dp)
-        ) {
-            Text(text, color = OptikTheme.colors.onHero, fontSize = OptikTextSize.small, fontWeight = FontWeight.SemiBold)
-        }
-    } else {
-        OutlinedButton(
-            onClick = onClick,
-            shape = OptikShape.md,
-            border = BorderStroke(OptikBorder.regular, productAccentColor(label).copy(alpha = 0.72f))
-        ) {
-            Text(text, color = MaterialTheme.colorScheme.onSurface, fontSize = OptikTextSize.small)
-        }
+    Box(
+        modifier = modifier.size(40.dp).background(quietFill(), OptikShape.sm),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
     }
 }
 
 enum class ProductBadgeTone { GREEN, ORANGE, RED, NEUTRAL }
 
+/** Durum rozeti. Anlam yalnız renkle verilmez (renk körlüğü, parlak ekran): simge de değişir. */
 @Composable
 fun ProductStatusBadge(text: String, tone: ProductBadgeTone) {
     val status = OptikTheme.status
@@ -593,114 +420,78 @@ fun ProductStatusBadge(text: String, tone: ProductBadgeTone) {
         ProductBadgeTone.RED -> status.danger
         ProductBadgeTone.NEUTRAL -> null
     }
-    val background = semantic?.container ?: MaterialTheme.colorScheme.surfaceVariant
-    val foreground = semantic?.content ?: MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        color = background,
-        contentColor = foreground,
-        shape = OptikShape.xl,
-        border = if (tone == ProductBadgeTone.NEUTRAL) null else BorderStroke(OptikBorder.regular, foreground.copy(alpha = 0.8f))
-    ) {
-        // Anlam yalnız renkle verilmesin (renk körlüğü, parlak ekran): durum simgesi metne eklenir.
-        val glyph = when (tone) {
-            ProductBadgeTone.GREEN -> "✓ "
-            ProductBadgeTone.ORANGE -> "! "
-            ProductBadgeTone.RED -> "✕ "
-            ProductBadgeTone.NEUTRAL -> ""
-        }
-        Text(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-            text = glyph + text,
-            fontSize = OptikTextSize.micro,
-            fontWeight = FontWeight.SemiBold
-        )
+    val icon = when (tone) {
+        ProductBadgeTone.GREEN -> Icons.Rounded.Check
+        ProductBadgeTone.ORANGE -> Icons.Rounded.PriorityHigh
+        ProductBadgeTone.RED -> Icons.Rounded.Close
+        ProductBadgeTone.NEUTRAL -> null
     }
-}
-
-@Composable
-fun ProductBottomBar(
-    selected: ProductTab,
-    onSelect: (ProductTab) -> Unit
-) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding(),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        border = BorderStroke(OptikBorder.hairline, MaterialTheme.colorScheme.outlineVariant)
+        color = semantic?.container ?: MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = semantic?.content ?: MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = OptikShape.pill
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(62.dp)
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier.padding(start = if (icon == null) 10.dp else 7.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(OptikSpacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ProductBottomItem(Modifier.weight(1f), "Anasayfa", Icons.Rounded.Home, selected == ProductTab.HOME) { onSelect(ProductTab.HOME) }
-            ProductBottomItem(Modifier.weight(1f), "Sınavlar", Icons.Rounded.Assignment, selected == ProductTab.EXAMS) { onSelect(ProductTab.EXAMS) }
-            ProductBottomItem(Modifier.weight(1f), "Öğrenciler", Icons.Rounded.People, selected == ProductTab.STUDENTS) { onSelect(ProductTab.STUDENTS) }
-            ProductBottomItem(Modifier.weight(1f), "Formlar", Icons.Rounded.RadioButtonChecked, selected == ProductTab.FORMS) { onSelect(ProductTab.FORMS) }
-            ProductBottomItem(Modifier.weight(1f), "Ayarlar", Icons.Rounded.Settings, selected == ProductTab.SETTINGS) { onSelect(ProductTab.SETTINGS) }
+            if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
+            Text(text, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }
 }
 
+/** Sayfa içindeki kısa bilgi: ne olduğu veya ne yapılması gerektiği. */
 @Composable
-private fun ProductBottomItem(
-    modifier: Modifier,
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit
+fun ProductNotice(
+    text: String,
+    modifier: Modifier = Modifier,
+    tone: ProductBadgeTone = ProductBadgeTone.NEUTRAL,
+    action: (@Composable () -> Unit)? = null
 ) {
-    TextButton(
-        modifier = modifier.height(52.dp),
-        onClick = onClick,
+    val status = OptikTheme.status
+    val semantic = when (tone) {
+        ProductBadgeTone.GREEN -> status.success
+        ProductBadgeTone.ORANGE -> status.warning
+        ProductBadgeTone.RED -> status.danger
+        ProductBadgeTone.NEUTRAL -> null
+    }
+    ProductPanel(
+        modifier = modifier.fillMaxWidth(),
         shape = OptikShape.md,
-        colors = ButtonDefaults.textButtonColors(
-            containerColor = Color.Transparent,
-            contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        ),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 2.dp)
+        color = semantic?.container ?: MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = semantic?.content ?: MaterialTheme.colorScheme.onSurfaceVariant
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = OptikSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            val iconBoxModifier = Modifier.size(width = 32.dp, height = 27.dp)
-            if (selected) {
-                Box(
-                    modifier = iconBoxModifier
-                        .clip(OptikShape.sm)
-                        .background(productAccentBrush(label)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = OptikTheme.colors.onHero,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            } else {
-                Box(modifier = iconBoxModifier, contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-            Text(
-                label,
-                maxLines = 1,
-                fontSize = OptikTextSize.nav,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            Icon(
+                when (tone) {
+                    ProductBadgeTone.GREEN -> Icons.Rounded.CheckCircle
+                    ProductBadgeTone.ORANGE, ProductBadgeTone.RED -> Icons.Rounded.ErrorOutline
+                    ProductBadgeTone.NEUTRAL -> Icons.Rounded.Info
+                },
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
             )
+            Text(text, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            action?.invoke()
         }
+    }
+}
+
+/** Sayfa hazırlanırken gösterilir. */
+@Composable
+fun ProductLoadingState(text: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxSize().padding(OptikSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.lg, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -1,14 +1,20 @@
 package com.okulyonetim.optikokuyucu.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,9 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.okulyonetim.optikokuyucu.camera.LiveOmrReadResult
@@ -36,7 +40,7 @@ import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateResolver
 import com.okulyonetim.optikokuyucu.settings.CameraScanSettingsRepository
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikOverlay
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
@@ -131,7 +135,7 @@ fun ExamScannerScreen(
             selfTest = selfTest,
             template = template,
             title = exam.name,
-            subtitle = "${progress.label} · ${resolved.name}",
+            subtitle = progress.label,
             onBack = onBack,
             onOpenGallery = onOpenGalleryBatch,
             showRawReadCard = false,
@@ -144,7 +148,7 @@ fun ExamScannerScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = 126.dp, start = 18.dp, end = 18.dp),
+                    .padding(top = 84.dp, start = OptikSpacing.md, end = OptikSpacing.md),
                 notice = shown
             )
         }
@@ -163,7 +167,7 @@ fun ExamScannerScreen(
             },
             text = {
                 val identity = old.studentName.ifBlank { "Öğrenci no ${old.studentNumber}" }
-                val classText = old.className.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                val classText = old.className.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()
                 val duplicateText = if (pending.existing.size > 1) {
                     " Bu öğrenci için ${pending.existing.size} eski kayıt bulundu; güncelleme bunları tek kayda indirecek."
                 } else {
@@ -216,19 +220,17 @@ private data class ScanNotice(
     val title: String,
     val identity: String,
     val result: String,
+    val net: String?,
     val reasons: List<String>
 ) {
     companion object {
         fun of(saved: ScanIntakeResult.Saved): ScanNotice {
             val row = saved.row
             return ScanNotice(
-                title = row.studentName.ifBlank { "İsimsiz Öğrenci" },
+                title = row.studentName.ifBlank { "İsimsiz öğrenci" },
                 identity = identityOf(row.className, row.studentNumber),
-                result = if (row.net == null) {
-                    "Cevap anahtarı bulunamadı"
-                } else {
-                    "D ${row.correct}   Y ${row.wrong}   B ${row.blank}   N ${formatNet(row.net)}"
-                },
+                result = if (row.net == null) "Cevap anahtarı yok" else "${row.correct} doğru, ${row.wrong} yanlış, ${row.blank} boş",
+                net = row.net?.let(::formatNet),
                 reasons = saved.reviewReasons
             )
         }
@@ -236,52 +238,54 @@ private data class ScanNotice(
         fun alreadyRead(accepted: ScanIntakeResult.AlreadyRead): ScanNotice {
             val old = accepted.existing.first()
             return ScanNotice(
-                title = old.studentName.ifBlank { "Öğrenci no ${old.studentNumber}" },
+                title = old.studentName.ifBlank { "Öğrenci ${old.studentNumber}" },
                 identity = identityOf(old.className, old.studentNumber),
                 result = "Bu kağıt zaten eklenmişti",
+                net = null,
                 reasons = emptyList()
             )
         }
 
-        private fun identityOf(className: String, number: String): String = listOfNotNull(
-            className.takeIf(String::isNotBlank)?.let { "Sınıf $it" },
-            number.takeIf(String::isNotBlank)?.let { "No $it" }
-        ).joinToString(" · ")
+        private fun identityOf(className: String, number: String): String =
+            listOf(className, number).filter(String::isNotBlank).joinToString("  ")
     }
 }
 
 @Composable
-private fun ScanNoticePopup(
-    modifier: Modifier,
-    notice: ScanNotice
-) {
-    Surface(
+private fun ScanNoticePopup(modifier: Modifier, notice: ScanNotice) {
+    val clean = notice.reasons.isEmpty()
+    val tint = if (clean) OptikOverlay.locked else OptikOverlay.trackingAccent
+    ProductPanel(
         modifier = modifier.fillMaxWidth(),
-        shape = OptikShape.xl,
-        color = Color.Black.copy(alpha = 0.78f),
-        contentColor = Color.White,
-        shadowElevation = 8.dp
+        color = OptikOverlay.panel,
+        contentColor = OptikOverlay.panelContent
     ) {
-        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-            Text(
-                if (notice.reasons.isEmpty()) "✓ ${notice.title}" else "! ${notice.title}",
-                fontWeight = FontWeight.Bold,
-                fontSize = OptikTextSize.titleLarge
+        Row(
+            modifier = Modifier.padding(OptikSpacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(
+                if (clean) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                contentDescription = if (clean) "Okundu" else "Kontrol gerekiyor",
+                tint = tint,
+                modifier = Modifier.size(26.dp)
             )
-            if (notice.identity.isNotBlank()) {
-                Text(
-                    notice.identity,
-                    color = Color.White.copy(alpha = 0.84f),
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+                Text(notice.title, style = MaterialTheme.typography.titleMedium)
+                if (notice.identity.isNotBlank()) {
+                    Text(notice.identity, style = MaterialTheme.typography.bodyMedium, color = OptikOverlay.panelMuted)
+                }
+                Text(notice.result, style = MaterialTheme.typography.bodyMedium)
+                notice.reasons.forEach { reason ->
+                    Text(reason, style = MaterialTheme.typography.bodyMedium, color = tint)
+                }
             }
-            Text(notice.result, fontWeight = FontWeight.SemiBold, fontSize = OptikTextSize.title)
-            notice.reasons.forEach { reason ->
-                Text(
-                    "Kontrol: $reason",
-                    color = OptikOverlay.trackingAccent,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            if (notice.net != null) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(notice.net, style = numeralStyle(OptikTextSize.display))
+                    Text("net", style = MaterialTheme.typography.bodySmall, color = OptikOverlay.panelMuted)
+                }
             }
         }
     }
@@ -291,11 +295,12 @@ private fun formatNet(value: Double): String = String.format(TurkishText.LOCALE,
 
 @Composable
 private fun ScannerError(message: String, onBack: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(message, color = MaterialTheme.colorScheme.error)
-        TextButton(onClick = onBack) { Text("Sınava dön") }
+    Column(modifier = Modifier.fillMaxSize()) {
+        ProductTopBar(title = "Kağıt oku", onBack = onBack)
+        ProductEmptyState(
+            title = "Kağıt okunamıyor",
+            body = message,
+            action = { ProductPrimaryButton("Sınava dön", onBack) }
+        )
     }
 }

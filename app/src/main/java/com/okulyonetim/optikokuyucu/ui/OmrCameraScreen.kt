@@ -16,28 +16,31 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.FlashOff
+import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,17 +51,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size as ComposeSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
@@ -74,14 +77,12 @@ import com.okulyonetim.optikokuyucu.omr.template.StandardOmrTemplate
 import com.okulyonetim.optikokuyucu.omr.tracking.PageTrackingPhase
 import com.okulyonetim.optikokuyucu.settings.CameraScanSettings
 import com.okulyonetim.optikokuyucu.settings.CameraScanSettingsRepository
-import java.util.Locale
-import java.util.concurrent.Executors
-import kotlinx.coroutines.delay
-import kotlin.math.max
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
-import com.okulyonetim.optikokuyucu.ui.theme.OptikBorder
 import com.okulyonetim.optikokuyucu.ui.theme.OptikOverlay
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import java.util.concurrent.Executors
+import kotlin.math.max
+import kotlinx.coroutines.delay
 
 private const val ANALYSIS_WIDTH = 1920
 private const val ANALYSIS_HEIGHT = 1080
@@ -146,32 +147,13 @@ private fun CameraPermissionContent(
     Column(modifier = Modifier.fillMaxSize()) {
         ProductTopBar(
             title = title,
-            leadingText = if (onBack != null) "‹" else null,
-            onLeadingClick = onBack
+            onBack = onBack
         )
-        Box(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ProductInitialBadge("▣")
-                    Text("Kamera izni gerekli", fontSize = OptikTextSize.title, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Optik formları canlı okuyabilmek için kameraya erişim vermelisiniz.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = OptikTextSize.micro
-                    )
-                    Button(onClick = onRequestPermission, shape = OptikShape.md) {
-                        Text("Kamera İzni Ver", fontSize = OptikTextSize.small)
-                    }
-                }
-            }
-        }
+        ProductEmptyState(
+            title = "Kamera izni gerekli",
+            body = "Kağıtları okuyabilmek için kameraya erişim ver. Görüntüler telefonunda işlenir.",
+            action = { ProductPrimaryButton("Kamera izni ver", onRequestPermission, icon = Icons.Rounded.PhotoCamera) }
+        )
     }
 }
 
@@ -242,9 +224,9 @@ private fun CameraPreviewContent(
                     stats = newStats
                     cameraMessage = when {
                         liveRead != null && !newStats.readArmed -> "Okuma tamamlandı"
-                        newStats.trackingPhase == PageTrackingPhase.LOCKED -> "Form algılandı · okunuyor"
-                        newStats.trackingPhase == PageTrackingPhase.TRACKING -> "Form algılandı · sabit tutun"
-                        else -> "Dört köşe markerını gösterin"
+                        newStats.trackingPhase == PageTrackingPhase.LOCKED -> "Kağıt okunuyor"
+                        newStats.trackingPhase == PageTrackingPhase.TRACKING -> "Kağıt bulundu"
+                        else -> "Kağıdı çerçeveye getir"
                     }
                 }
             },
@@ -253,8 +235,8 @@ private fun CameraPreviewContent(
                 mainExecutor.execute {
                     liveRead = result
                     cameraMessage = when (feedback) {
-                        ScanFeedback.SUCCESS -> "Form başarıyla okundu"
-                        ScanFeedback.NEEDS_REVIEW -> "Form okundu · kontrol gerekiyor"
+                        ScanFeedback.SUCCESS -> "Kağıt okundu"
+                        ScanFeedback.NEEDS_REVIEW -> "Okundu, kontrol gerekiyor"
                         ScanFeedback.NOT_SAVED -> "Bu kağıt eklenmedi"
                     }
                     feedbackPlayer.play(feedback)
@@ -302,7 +284,7 @@ private fun CameraPreviewContent(
                     preview,
                     analysis
                 )
-                cameraMessage = "Dört köşe markerını gösterin"
+                cameraMessage = "Kağıdı çerçeveye getir"
             } catch (error: Exception) {
                 cameraMessage = "Kamera başlatılamadı: ${error.message ?: error.javaClass.simpleName}"
             }
@@ -319,14 +301,14 @@ private fun CameraPreviewContent(
     }
 
     val scanStateText = when {
-        liveRead != null && !stats.readArmed -> "Okundu · yeni formu gösterin"
+        liveRead != null && !stats.readArmed -> "Sıradaki kağıdı göster"
         stats.trackingPhase == PageTrackingPhase.LOCKED && stats.registrationUnreliable ->
-            "Form eşleşmiyor · kağıdı düz tutun, doğru formu kullandığınızdan emin olun"
+            "Form eşleşmiyor. Kağıdı düzelt, doğru sınavda olduğunu kontrol et."
         stats.trackingPhase == PageTrackingPhase.LOCKED && stats.unstableItems.isNotEmpty() ->
-            "Okunamayan işaret: ${stats.unstableItems.take(5).joinToString(", ")} · yakından kontrol edin"
-        stats.trackingPhase == PageTrackingPhase.LOCKED -> "Form kilitlendi · otomatik okunuyor"
-        stats.trackingPhase == PageTrackingPhase.TRACKING -> "Form algılandı · sabit tutun"
-        else -> "Dört köşe markerını kamera içinde tutun"
+            "Okunamayan işaret: ${stats.unstableItems.take(5).joinToString(", ")}. Biraz yaklaş."
+        stats.trackingPhase == PageTrackingPhase.LOCKED -> "Telefonu sabit tut"
+        stats.trackingPhase == PageTrackingPhase.TRACKING -> "Telefonu sabit tut"
+        else -> "Dört köşedeki işaret de görünsün"
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
@@ -348,10 +330,9 @@ private fun CameraPreviewContent(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = OptikSpacing.md, vertical = OptikSpacing.sm),
             title = title,
-            subtitle = subtitle ?: "${template.id} · v${template.version}",
-            stats = stats,
+            subtitle = subtitle,
             openCvReady = openCvReady,
             selfTest = selfTest,
             torchEnabled = torchEnabled,
@@ -372,8 +353,9 @@ private fun CameraPreviewContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .navigationBarsPadding()
+                .padding(OptikSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)
         ) {
             if (showRawReadCard) {
                 liveRead?.let { result -> LiveReadResultCard(result = result) }
@@ -381,14 +363,13 @@ private fun CameraPreviewContent(
             CameraStatusPanel(
                 message = cameraMessage,
                 stateText = scanStateText,
-                stats = stats,
-                openCvReady = openCvReady
+                stats = stats
             )
         }
     }
 
     if (showOptions) {
-        ModalBottomSheet(onDismissRequest = { showOptions = false }) {
+        ProductActionSheet(title = "Okuma ayarları", onDismiss = { showOptions = false }) {
             CameraOptionsSheet(
                 settings = cameraSettings,
                 onSensitivityChanged = { sensitivity ->
@@ -409,83 +390,56 @@ private fun CameraOptionsSheet(
     onShowStudentSummaryChanged: (Boolean) -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = OptikSpacing.xl, vertical = OptikSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
     ) {
-        Text("Kamera Seçenekleri", fontSize = OptikTextSize.title, fontWeight = FontWeight.SemiBold)
-        Text("Hassasiyet", fontSize = OptikTextSize.small, fontWeight = FontWeight.SemiBold)
+        Text("İşaret hassasiyeti", style = MaterialTheme.typography.titleSmall)
+        ProductSegmentedChoice(
+            options = listOf(OmrSensitivity.LOW to "Düşük", OmrSensitivity.NORMAL to "Normal", OmrSensitivity.HIGH to "Yüksek"),
+            selected = settings.sensitivity,
+            onSelect = onSensitivityChanged
+        )
         Text(
-            "Normal standart okumadır. Yüksek soluk işaretlerde, Düşük çok koyu baskılarda kullanılabilir.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = OptikTextSize.micro
+            "Kurşun kalem soluksa Yüksek, baskı çok koyuysa Düşük seç.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            SensitivityButton(
-                modifier = Modifier.weight(1f),
-                text = "Düşük",
-                selected = settings.sensitivity == OmrSensitivity.LOW,
-                onClick = { onSensitivityChanged(OmrSensitivity.LOW) }
-            )
-            SensitivityButton(
-                modifier = Modifier.weight(1f),
-                text = "Normal",
-                selected = settings.sensitivity == OmrSensitivity.NORMAL,
-                onClick = { onSensitivityChanged(OmrSensitivity.NORMAL) }
-            )
-            SensitivityButton(
-                modifier = Modifier.weight(1f),
-                text = "Yüksek",
-                selected = settings.sensitivity == OmrSensitivity.HIGH,
-                onClick = { onSensitivityChanged(OmrSensitivity.HIGH) }
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(settings.showStudentSummary, role = Role.Switch, onValueChange = onShowStudentSummaryChanged)
+                .padding(vertical = OptikSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Checkbox(
-                checked = settings.showStudentSummary,
-                onCheckedChange = onShowStudentSummaryChanged
-            )
             Column(modifier = Modifier.weight(1f)) {
-                Text("Öğrenci bilgisini göster", fontSize = OptikTextSize.small, fontWeight = FontWeight.SemiBold)
+                Text("Öğrenci sonucunu göster", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Okuma sonrası öğrenci ve sonuç özetini kısa süre gösterir.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = OptikTextSize.micro
+                    "Her kağıttan sonra adı ve neti kısa süre görünür.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Switch(checked = settings.showStudentSummary, onCheckedChange = null)
         }
     }
 }
 
 @Composable
-private fun SensitivityButton(
-    modifier: Modifier,
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    if (selected) {
-        Button(modifier = modifier, onClick = onClick, shape = OptikShape.md) {
-            Text(text, fontSize = OptikTextSize.micro)
-        }
-    } else {
-        OutlinedButton(modifier = modifier, onClick = onClick, shape = OptikShape.md) {
-            Text(text, fontSize = OptikTextSize.micro)
-        }
-    }
+private fun CameraPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    ProductPanel(
+        modifier = modifier.fillMaxWidth(),
+        color = OptikOverlay.panel,
+        contentColor = OptikOverlay.panelContent,
+        content = content
+    )
 }
 
 @Composable
 private fun CameraProductHeader(
     modifier: Modifier,
     title: String,
-    subtitle: String,
-    stats: CameraFrameStats,
+    subtitle: String?,
     openCvReady: Boolean,
     selfTest: OmrSelfTestResult,
     torchEnabled: Boolean,
@@ -495,137 +449,90 @@ private fun CameraProductHeader(
     onOpenOptions: () -> Unit,
     onToggleTorch: () -> Unit
 ) {
-    val stateText = when {
-        !openCvReady -> "Okuma motoru hazır değil"
-        !selfTest.passed -> "Okuma motoru kontrol gerekli"
-        stats.markerCount > 0 -> "${stats.markerCount}/4 marker · %${(stats.pageConfidence * 100).toInt()} güven"
-        else -> "Otomatik okuma"
-    }
-
-    Surface(
-        modifier = modifier,
-        color = Color.Black.copy(alpha = 0.70f),
-        contentColor = Color.White,
-        shape = OptikShape.md,
-        border = BorderStroke(OptikBorder.hairline, Color.White.copy(alpha = 0.16f))
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+    CameraPanel(modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(OptikSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (onBack != null) {
-                    TextButton(onClick = onBack) {
-                        Text("‹", color = Color.White, fontSize = OptikTextSize.heading)
-                    }
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
-                    Text(
-                        title,
-                        fontSize = OptikTextSize.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            if (onBack != null) ProductBarAction(Icons.AutoMirrored.Rounded.ArrowBack, "Geri", onClick = onBack)
+            Column(modifier = Modifier.weight(1f).padding(start = if (onBack == null) OptikSpacing.md else OptikSpacing.xs)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!subtitle.isNullOrBlank()) {
                     Text(
                         subtitle,
-                        fontSize = OptikTextSize.micro,
-                        color = Color.White.copy(alpha = 0.72f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OptikOverlay.panelMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (onOpenGallery != null) {
-                    OutlinedButton(
-                        onClick = onOpenGallery,
-                        shape = OptikShape.sm,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        border = BorderStroke(OptikBorder.hairline, Color.White.copy(alpha = 0.30f))
-                    ) {
-                        Text("Galeri", fontSize = OptikTextSize.micro)
-                    }
-                }
-                TextButton(onClick = onOpenOptions) {
-                    Text("⋮", color = Color.White, fontSize = OptikTextSize.heading)
-                }
             }
+            if (torchAvailable) {
+                ProductBarAction(
+                    if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                    if (torchEnabled) "Işığı kapat" else "Işığı aç",
+                    onClick = onToggleTorch
+                )
+            }
+            if (onOpenGallery != null) ProductBarAction(Icons.Rounded.PhotoLibrary, "Galeriden oku", onClick = onOpenGallery)
+            ProductBarAction(Icons.Rounded.Tune, "Okuma ayarları", onClick = onOpenOptions)
+        }
+        if (!openCvReady || !selfTest.passed) {
+            Text(
+                if (!openCvReady) "Okuma motoru başlatılamadı. Uygulamayı kapatıp yeniden aç." else "Okuma motoru kendi testinden geçemedi.",
+                modifier = Modifier.padding(start = OptikSpacing.lg, end = OptikSpacing.lg, bottom = OptikSpacing.md),
+                style = MaterialTheme.typography.bodySmall,
+                color = OptikOverlay.trackingAccent
+            )
+        }
+    }
+}
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+/** Alt şerit: ne yapılacağı, kağıdın kaç köşesinin görüldüğü ve bu oturumda okunan kağıt sayısı. */
+@Composable
+private fun CameraStatusPanel(message: String, stateText: String, stats: CameraFrameStats) {
+    CameraPanel {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = OptikSpacing.lg, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(OptikSpacing.lg),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+                Text(message, style = MaterialTheme.typography.titleSmall)
                 Text(
                     stateText,
-                    fontSize = OptikTextSize.micro,
-                    color = Color.White.copy(alpha = 0.78f)
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OptikOverlay.panelMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
-                OutlinedButton(
-                    onClick = onToggleTorch,
-                    enabled = torchAvailable,
-                    shape = OptikShape.sm,
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = Color.White,
-                        disabledContentColor = Color.White.copy(alpha = 0.35f)
-                    ),
-                    border = BorderStroke(OptikBorder.hairline, Color.White.copy(alpha = 0.30f))
-                ) {
-                    Text(if (torchEnabled) "☀ Açık" else "☀ Flaş", fontSize = OptikTextSize.micro)
-                }
+            }
+            PageCorners(stats.markerCount, stats.trackingPhase)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stats.liveReadCount.toString(), style = numeralStyle(OptikTextSize.heading))
+                Text("okundu", style = MaterialTheme.typography.labelSmall, color = OptikOverlay.panelMuted)
             }
         }
     }
 }
 
+/** Kağıdın dört köşe işareti; görülen köşenin baloncuğu dolar. */
 @Composable
-private fun CameraStatusPanel(
-    message: String,
-    stateText: String,
-    stats: CameraFrameStats,
-    openCvReady: Boolean
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = Color.Black.copy(alpha = 0.72f),
-        contentColor = Color.White,
-        shape = OptikShape.md,
-        border = BorderStroke(OptikBorder.hairline, Color.White.copy(alpha = 0.14f))
+private fun PageCorners(found: Int, phase: PageTrackingPhase) {
+    val color = if (phase == PageTrackingPhase.LOCKED) OptikOverlay.locked else OptikOverlay.tracking
+    Canvas(
+        Modifier.size(width = 26.dp, height = 34.dp).clearAndSetSemantics { contentDescription = "Dört köşeden $found tanesi görülüyor" }
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(message, fontSize = OptikTextSize.micro, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        stateText,
-                        fontSize = OptikTextSize.micro,
-                        color = Color.White.copy(alpha = 0.68f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Text("${stats.markerCount}/4", fontSize = OptikTextSize.body, fontWeight = FontWeight.Bold)
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(if (openCvReady) "OMR ✓" else "OMR —", fontSize = OptikTextSize.micro)
-                Text("Okunan ${stats.liveReadCount}", fontSize = OptikTextSize.micro)
-                Text("Güven %${(stats.pageConfidence * 100).toInt()}", fontSize = OptikTextSize.micro)
-            }
+        val radius = 5.dp.toPx()
+        val line = 1.5.dp.toPx()
+        listOf(
+            Offset(radius, radius),
+            Offset(size.width - radius, radius),
+            Offset(radius, size.height - radius),
+            Offset(size.width - radius, size.height - radius)
+        ).forEachIndexed { index, center ->
+            if (index < found) drawCircle(color, radius, center)
+            else drawCircle(OptikOverlay.panelMuted, radius - line / 2f, center, style = Stroke(line))
         }
     }
 }
@@ -633,33 +540,23 @@ private fun CameraStatusPanel(
 @Composable
 private fun LiveReadResultCard(result: LiveOmrReadResult) {
     val bubbles = result.bubbleResult
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = OptikShape.md,
-        color = Color.Black.copy(alpha = 0.72f),
-        contentColor = Color.White,
-        border = BorderStroke(OptikBorder.hairline, OptikOverlay.lockedBorder.copy(alpha = 0.65f))
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("✓ Form Okundu", fontWeight = FontWeight.SemiBold, fontSize = OptikTextSize.small)
-                Text(String.format(Locale.US, "%.0f%%", result.decisionConfidence * 100.0), fontSize = OptikTextSize.micro)
-            }
-            val student = result.markGridResult.grids.firstOrNull { it.gridId == "studentNumber" }?.value
-            val booklet = result.markGridResult.grids.firstOrNull { it.gridId == "booklet" }?.value
+    val student = result.markGridResult.grids.firstOrNull { it.gridId == "studentNumber" }?.value
+    val booklet = result.markGridResult.grids.firstOrNull { it.gridId == "booklet" }?.value
+    CameraPanel {
+        Column(
+            modifier = Modifier.padding(horizontal = OptikSpacing.lg, vertical = OptikSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)
+        ) {
+            Text("Form okundu", style = MaterialTheme.typography.titleSmall, color = OptikOverlay.locked)
             Text(
-                "No ${student ?: "—"} · Kitapçık ${booklet ?: "—"} · İşaretli ${bubbles.markedCount} · Boş ${bubbles.blankCount}",
-                fontSize = OptikTextSize.micro,
-                color = Color.White.copy(alpha = 0.76f)
+                "Numara ${student ?: "–"}, kitapçık ${booklet ?: "–"}, ${bubbles.markedCount} işaretli, ${bubbles.blankCount} boş",
+                style = MaterialTheme.typography.bodySmall,
+                color = OptikOverlay.panelMuted
             )
             if (bubbles.doubleMarkCount > 0 || bubbles.suspiciousCount > 0) {
                 Text(
-                    "Çift ${bubbles.doubleMarkCount} · Şüpheli ${bubbles.suspiciousCount}",
-                    fontSize = OptikTextSize.micro,
+                    "${bubbles.doubleMarkCount} çift işaret, ${bubbles.suspiciousCount} şüpheli işaret",
+                    style = MaterialTheme.typography.bodySmall,
                     color = OptikOverlay.trackingAccent
                 )
             }
@@ -678,12 +575,11 @@ private fun OmrGuideOverlay(
     phase: PageTrackingPhase = PageTrackingPhase.SEARCHING,
     confidence: Double = 0.0
 ) {
-    val primary = MaterialTheme.colorScheme.primary
     Canvas(modifier = modifier) {
         val accent = when (phase) {
             PageTrackingPhase.LOCKED -> OptikOverlay.locked
             PageTrackingPhase.TRACKING -> OptikOverlay.tracking
-            else -> primary.copy(alpha = if (confidence > 0.0) 0.95f else 0.70f)
+            else -> Color.White.copy(alpha = if (confidence > 0.0) 0.95f else 0.70f)
         }
 
         if (detectedPage != null && sourceWidth > 0 && sourceHeight > 0) {
@@ -752,13 +648,26 @@ private fun OmrGuideOverlay(
             val left = (size.width - width) / 2f
             val top = (size.height - height) / 2f
 
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.34f),
-                topLeft = Offset(left, top),
-                size = ComposeSize(width, height),
-                cornerRadius = CornerRadius(20f, 20f),
-                style = Stroke(width = 2f)
-            )
+            // Kağıdın köşelerinin geleceği yerler, uygulama simgesindeki köşe ayraçları gibi.
+            val arm = width * 0.14f
+            val bend = 14.dp.toPx()
+            val right = left + width
+            val bottom = top + height
+            fun corner(x: Float, y: Float, dx: Float, dy: Float) = Path().apply {
+                moveTo(x, y + dy * arm)
+                lineTo(x, y + dy * bend)
+                quadraticTo(x, y, x + dx * bend, y)
+                lineTo(x + dx * arm, y)
+            }
+            listOf(
+                corner(left, top, 1f, 1f),
+                corner(right, top, -1f, 1f),
+                corner(left, bottom, 1f, -1f),
+                corner(right, bottom, -1f, -1f)
+            ).forEach { path ->
+                drawPath(path, Color.Black.copy(alpha = 0.28f), style = Stroke(6.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(path, Color.White.copy(alpha = 0.92f), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+            }
         }
     }
 }

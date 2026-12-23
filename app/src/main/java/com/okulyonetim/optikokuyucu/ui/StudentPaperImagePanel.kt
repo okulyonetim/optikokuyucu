@@ -1,6 +1,7 @@
 package com.okulyonetim.optikokuyucu.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,8 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,8 +50,10 @@ import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSelection
 import com.okulyonetim.optikokuyucu.omr.template.BubbleSpec
 import com.okulyonetim.optikokuyucu.omr.template.OmrTemplate
 import com.okulyonetim.optikokuyucu.omr.template.TemplatePoint
+import com.okulyonetim.optikokuyucu.ui.theme.OptikBorder
 import com.okulyonetim.optikokuyucu.ui.theme.OptikOverlay
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -100,7 +101,7 @@ fun StudentPaperImagePanel(
     }
     val storedImage = imageResult.getOrNull()
     if (storedImage == null) {
-        MissingScanImageState(record.sourceWidth, record.sourceHeight)
+        MissingScanImageState()
         return
     }
 
@@ -112,15 +113,15 @@ fun StudentPaperImagePanel(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(OptikSpacing.page),
+        verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
     ) {
         OverlayLegend()
 
-        Card(
+        ProductPanel(
             modifier = Modifier.fillMaxWidth(),
-            shape = OptikShape.lg,
-            colors = CardDefaults.cardColors(containerColor = Color.White)
+            shape = OptikShape.xs,
+            color = Color.White
         ) {
             Box(
                 modifier = Modifier
@@ -146,20 +147,14 @@ fun StudentPaperImagePanel(
             }
         }
 
-        Text(
-            text = "Düzeltilmiş kağıt · ${storedImage.width} × ${storedImage.height}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
         if (template == null) {
-            Text(
-                text = "Optik form sürümü bulunamadığı için görüntü gösteriliyor ancak işaret katmanı çizilemiyor.",
-                style = MaterialTheme.typography.bodySmall,
-                color = OverlayDoubleYellow
+            ProductNotice(
+                "Bu kağıdın form sürümü artık yok; işaretler görüntünün üzerine çizilemiyor.",
+                tone = ProductBadgeTone.ORANGE
             )
         } else {
             Text(
-                text = "Yeşil kenarlık cevap anahtarı; yeşil dolgu doğru, kırmızı dolgu yanlış, sarı dolgu çift/şüpheli cevaptır.",
+                text = "Yeşil halka cevap anahtarını, dolgular öğrencinin işaretini gösterir.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -169,59 +164,40 @@ fun StudentPaperImagePanel(
 
 @Composable
 private fun OverlayLegend() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = OptikShape.lg,
-        color = MaterialTheme.colorScheme.surface
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = OptikSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(OptikSpacing.lg),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LegendItem("Anahtar", OverlayKeyGreen)
-            LegendItem("Doğru", OverlayCorrectGreen)
-            LegendItem("Yanlış", OverlayWrongRed)
-            LegendItem("Çift", OverlayDoubleYellow)
-        }
+        LegendItem("Anahtar", OverlayKeyGreen, ring = true)
+        LegendItem("Doğru", OverlayCorrectGreen)
+        LegendItem("Yanlış", OverlayWrongRed)
+        LegendItem("Çift veya şüpheli", OverlayDoubleYellow)
     }
 }
 
 @Composable
-private fun LegendItem(label: String, color: Color) {
+private fun LegendItem(label: String, color: Color, ring: Boolean = false) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(modifier = Modifier.size(10.dp), shape = CircleShape, color = color) {}
+        Surface(
+            modifier = Modifier.size(12.dp),
+            shape = CircleShape,
+            color = if (ring) Color.Transparent else color,
+            border = if (ring) BorderStroke(OptikBorder.strong, color) else null
+        ) {}
         Text(label, style = MaterialTheme.typography.labelSmall)
     }
 }
 
 @Composable
-private fun MissingScanImageState(sourceWidth: Int, sourceHeight: Int) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = OptikShape.xl,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("Resim", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Text("Kaynak ölçüsü: $sourceWidth × $sourceHeight")
-                Text(
-                    "Bu kağıt görüntü saklama özelliğinden önce okunmuş. Yeni sınav taramalarında düzeltilmiş kağıt ve renkli işaret katmanı burada otomatik gösterilir.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
+private fun MissingScanImageState() {
+    ProductEmptyState(
+        title = "Kağıdın görüntüsü yok",
+        body = "Bu kağıt, görüntü saklama özelliği gelmeden önce okunmuş. Yeniden okutursan görüntüsü burada görünür."
+    )
 }
 
 private fun grayscaleBitmap(image: StoredScanImage): Bitmap {

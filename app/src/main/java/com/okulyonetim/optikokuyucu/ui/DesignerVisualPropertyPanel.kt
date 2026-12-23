@@ -5,11 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,14 +51,14 @@ fun DesignerVisualPropertyPanel(
     onBoldChange: (String, Boolean) -> Unit,
     onStrokeWidthChange: (String, Double) -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    ProductPanel(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Görsel Katman", style = MaterialTheme.typography.titleSmall)
             Text("Metin, resim, kutu ve çizgiler PDF'de görünür; OMR geometrisinden ayrı düzenlenir.", style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(modifier = Modifier.weight(1f), onClick = onAddText) { Text("Metin") }
-                OutlinedButton(modifier = Modifier.weight(1f), onClick = onAddBox) { Text("Kutu") }
-                OutlinedButton(modifier = Modifier.weight(1f), onClick = onAddLine) { Text("Çizgi") }
+                ProductSecondaryButton(modifier = Modifier.weight(1f), onClick = onAddText) { Text("Metin") }
+                ProductSecondaryButton(modifier = Modifier.weight(1f), onClick = onAddBox) { Text("Kutu") }
+                ProductSecondaryButton(modifier = Modifier.weight(1f), onClick = onAddLine) { Text("Çizgi") }
             }
             if (document.visualElements.isEmpty()) {
                 Text("Henüz görsel öğe yok.", style = MaterialTheme.typography.bodySmall)
@@ -72,7 +69,7 @@ fun DesignerVisualPropertyPanel(
                             Text("✓ ${visualLabel(element)}")
                         }
                     } else {
-                        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { onSelect(element.id) }) {
+                        ProductSecondaryButton(modifier = Modifier.fillMaxWidth(), onClick = { onSelect(element.id) }) {
                             Text(visualLabel(element))
                         }
                     }
@@ -106,34 +103,34 @@ fun DesignerVisualPropertyPanel(
 
                 Text("Sayfaya hizala", style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onAlignHorizontal(selected.id, VisualHorizontalAlignment.LEFT) }) { Text("Sol") }
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onAlignHorizontal(selected.id, VisualHorizontalAlignment.CENTER) }) { Text("Orta") }
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onAlignHorizontal(selected.id, VisualHorizontalAlignment.RIGHT) }) { Text("Sağ") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onAlignHorizontal(selected.id, VisualHorizontalAlignment.LEFT) }) { Text("Sol") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onAlignHorizontal(selected.id, VisualHorizontalAlignment.CENTER) }) { Text("Orta") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onAlignHorizontal(selected.id, VisualHorizontalAlignment.RIGHT) }) { Text("Sağ") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onAlignVertical(selected.id, VisualVerticalAlignment.TOP) }) { Text("Üst") }
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onAlignVertical(selected.id, VisualVerticalAlignment.CENTER) }) { Text("Orta") }
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onAlignVertical(selected.id, VisualVerticalAlignment.BOTTOM) }) { Text("Alt") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onAlignVertical(selected.id, VisualVerticalAlignment.TOP) }) { Text("Üst") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onAlignVertical(selected.id, VisualVerticalAlignment.CENTER) }) { Text("Orta") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onAlignVertical(selected.id, VisualVerticalAlignment.BOTTOM) }) { Text("Alt") }
                 }
 
                 Text("Katman sırası", style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onZOrder(selected.id, VisualZOrderAction.SEND_TO_BACK) }) { Text("En alt") }
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onZOrder(selected.id, VisualZOrderAction.SEND_BACKWARD) }) { Text("Geri") }
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onZOrder(selected.id, VisualZOrderAction.BRING_FORWARD) }) { Text("İleri") }
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onZOrder(selected.id, VisualZOrderAction.BRING_TO_FRONT) }) { Text("En üst") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onZOrder(selected.id, VisualZOrderAction.SEND_TO_BACK) }) { Text("En alt") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onZOrder(selected.id, VisualZOrderAction.SEND_BACKWARD) }) { Text("Geri") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onZOrder(selected.id, VisualZOrderAction.BRING_FORWARD) }) { Text("İleri") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onZOrder(selected.id, VisualZOrderAction.BRING_TO_FRONT) }) { Text("En üst") }
                 }
 
                 Text("Konum · 5 canonical birim", style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onMove(selected.id, -5.0, 0.0) }) { Text("←") }
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onMove(selected.id, 0.0, -5.0) }) { Text("↑") }
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onMove(selected.id, 0.0, 5.0) }) { Text("↓") }
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onMove(selected.id, 5.0, 0.0) }) { Text("→") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onMove(selected.id, -5.0, 0.0) }) { Text("←") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onMove(selected.id, 0.0, -5.0) }) { Text("↑") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onMove(selected.id, 0.0, 5.0) }) { Text("↓") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onMove(selected.id, 5.0, 0.0) }) { Text("→") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(modifier = Modifier.weight(1f), onClick = { onDuplicate(selected.id) }) { Text("Çoğalt") }
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onDelete(selected.id) }) { Text("Sil") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), onClick = { onDuplicate(selected.id) }) { Text("Çoğalt") }
+                    ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !selected.locked, onClick = { onDelete(selected.id) }) { Text("Sil") }
                 }
             }
         }
@@ -143,10 +140,10 @@ fun DesignerVisualPropertyPanel(
 @Composable
 private fun ResizeButtons(id: String, locked: Boolean, onResize: (String, Double, Double) -> Unit, line: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedButton(modifier = Modifier.weight(1f), enabled = !locked, onClick = { onResize(id, -10.0, 0.0) }) { Text(if (line) "X−" else "W−") }
-        OutlinedButton(modifier = Modifier.weight(1f), enabled = !locked, onClick = { onResize(id, 10.0, 0.0) }) { Text(if (line) "X+" else "W+") }
-        OutlinedButton(modifier = Modifier.weight(1f), enabled = !locked, onClick = { onResize(id, 0.0, -10.0) }) { Text(if (line) "Y−" else "H−") }
-        OutlinedButton(modifier = Modifier.weight(1f), enabled = !locked, onClick = { onResize(id, 0.0, 10.0) }) { Text(if (line) "Y+" else "H+") }
+        ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !locked, onClick = { onResize(id, -10.0, 0.0) }) { Text(if (line) "X−" else "W−") }
+        ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !locked, onClick = { onResize(id, 10.0, 0.0) }) { Text(if (line) "X+" else "W+") }
+        ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !locked, onClick = { onResize(id, 0.0, -10.0) }) { Text(if (line) "Y−" else "H−") }
+        ProductSecondaryButton(modifier = Modifier.weight(1f), enabled = !locked, onClick = { onResize(id, 0.0, 10.0) }) { Text(if (line) "Y+" else "H+") }
     }
 }
 
@@ -159,7 +156,7 @@ private fun TextProperties(
     onBoldChange: (String, Boolean) -> Unit
 ) {
     var draft by remember(element.id, element.text) { mutableStateOf(element.text) }
-    OutlinedTextField(
+    ProductTextField(
         modifier = Modifier.fillMaxWidth(), value = draft, enabled = !element.locked,
         onValueChange = { next -> draft = next; if (next.isNotEmpty()) onTextChange(element.id, next) },
         label = { Text("Metin") },
@@ -167,8 +164,8 @@ private fun TextProperties(
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Yazı ${element.fontSize.toInt()}", Modifier.weight(1f))
-        OutlinedButton(enabled = !element.locked, onClick = { onFontSizeChange(element.id, (element.fontSize - 2.0).coerceAtLeast(6.0)) }) { Text("−") }
-        OutlinedButton(enabled = !element.locked, onClick = { onFontSizeChange(element.id, (element.fontSize + 2.0).coerceAtMost(96.0)) }) { Text("+") }
+        ProductSecondaryButton(enabled = !element.locked, onClick = { onFontSizeChange(element.id, (element.fontSize - 2.0).coerceAtLeast(6.0)) }) { Text("−") }
+        ProductSecondaryButton(enabled = !element.locked, onClick = { onFontSizeChange(element.id, (element.fontSize + 2.0).coerceAtMost(96.0)) }) { Text("+") }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Kalın", Modifier.weight(1f))
@@ -184,15 +181,15 @@ private fun TextProperties(
 @Composable
 private fun AlignmentButton(modifier: Modifier, label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     if (selected) FilledTonalButton(modifier = modifier, enabled = enabled, onClick = onClick) { Text(label) }
-    else OutlinedButton(modifier = modifier, enabled = enabled, onClick = onClick) { Text(label) }
+    else ProductSecondaryButton(modifier = modifier, enabled = enabled, onClick = onClick) { Text(label) }
 }
 
 @Composable
 private fun StrokeProperties(id: String, strokeWidth: Double, locked: Boolean, onStrokeWidthChange: (String, Double) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Çizgi ${"%.1f".format(strokeWidth)}", Modifier.weight(1f))
-        OutlinedButton(enabled = !locked, onClick = { onStrokeWidthChange(id, (strokeWidth - 0.5).coerceAtLeast(0.5)) }) { Text("−") }
-        OutlinedButton(enabled = !locked, onClick = { onStrokeWidthChange(id, (strokeWidth + 0.5).coerceAtMost(12.0)) }) { Text("+") }
+        ProductSecondaryButton(enabled = !locked, onClick = { onStrokeWidthChange(id, (strokeWidth - 0.5).coerceAtLeast(0.5)) }) { Text("−") }
+        ProductSecondaryButton(enabled = !locked, onClick = { onStrokeWidthChange(id, (strokeWidth + 0.5).coerceAtMost(12.0)) }) { Text("+") }
     }
 }
 

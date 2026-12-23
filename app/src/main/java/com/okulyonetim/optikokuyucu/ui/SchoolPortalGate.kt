@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import com.okulyonetim.optikokuyucu.school.SchoolExamCloudSyncResult
 import com.okulyonetim.optikokuyucu.school.SchoolOfflineSessionPolicy
 import com.okulyonetim.optikokuyucu.school.SchoolPortalManager
 import com.okulyonetim.optikokuyucu.school.SchoolSyncAccessPolicy
@@ -16,7 +17,6 @@ import com.okulyonetim.optikokuyucu.school.SchoolUserProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import com.okulyonetim.optikokuyucu.school.SchoolExamCloudSyncResult
 
 data class SchoolAccountUi(
     val profile: SchoolUserProfile,

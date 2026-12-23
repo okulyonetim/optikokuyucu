@@ -1,30 +1,25 @@
 package com.okulyonetim.optikokuyucu.ui
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,21 +29,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.okulyonetim.optikokuyucu.exam.Exam
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
 import com.okulyonetim.optikokuyucu.ocr.OcrAnswerKeyExtraction
 import com.okulyonetim.optikokuyucu.ocr.OcrAnswerKeyParser
 import com.okulyonetim.optikokuyucu.ocr.OcrAnswerTableParser
-import com.okulyonetim.optikokuyucu.ocr.toDrafts
-import com.okulyonetim.optikokuyucu.ocr.toTableSubjects
 import com.okulyonetim.optikokuyucu.ocr.OcrRecognitionResult
 import com.okulyonetim.optikokuyucu.ocr.OcrTextRecognizer
+import com.okulyonetim.optikokuyucu.ocr.toDrafts
+import com.okulyonetim.optikokuyucu.ocr.toTableSubjects
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerStarterTemplates
 import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
 import com.okulyonetim.optikokuyucu.omr.scoring.AnswerKey
@@ -61,9 +53,10 @@ import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateResolver
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSource
 import com.okulyonetim.optikokuyucu.omr.template.OmrRecognitionBindingsResolver
 import com.okulyonetim.optikokuyucu.omr.template.OmrTemplate
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
-import com.okulyonetim.optikokuyucu.ui.theme.OptikBorder
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
 
 private enum class OcrWorkspaceMode { DOCUMENT_LAYOUT, ANSWER_KEY }
 private enum class OcrWritingMode { PRINTED, HANDWRITING }
@@ -176,69 +169,37 @@ fun OcrWorkspaceScreen(onBack: () -> Unit) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ProductTopBar(title = "Belge / OCR", leadingText = "‹", onLeadingClick = onBack)
+        ProductTopBar(
+            title = "Belge oku",
+            onBack = onBack
+        )
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = OptikSpacing.page, end = OptikSpacing.page, bottom = OptikSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
         ) {
-            item { Spacer(Modifier.height(1.dp)) }
             item {
-                OcrSectionCard(
-                    title = "OCR Modu",
-                    subtitle = "Belge görüntüsü korunur; OCR metni sayfadan koparıp düz listeye dönüştürmez."
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OcrChoiceButton(
-                            Modifier.weight(1f),
-                            "Belge Düzeni",
-                            mode == OcrWorkspaceMode.DOCUMENT_LAYOUT
-                        ) { mode = OcrWorkspaceMode.DOCUMENT_LAYOUT }
-                        OcrChoiceButton(
-                            Modifier.weight(1f),
-                            "Cevap Anahtarı",
-                            mode == OcrWorkspaceMode.ANSWER_KEY
-                        ) { mode = OcrWorkspaceMode.ANSWER_KEY }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OcrChoiceButton(
-                            Modifier.weight(1f),
-                            "Basılı Metin",
-                            writingMode == OcrWritingMode.PRINTED
-                        ) { writingMode = OcrWritingMode.PRINTED }
-                        OcrChoiceButton(
-                            Modifier.weight(1f),
-                            "El Yazısı",
-                            writingMode == OcrWritingMode.HANDWRITING
-                        ) { writingMode = OcrWritingMode.HANDWRITING }
-                    }
-                    Text(
-                        "İşlem sırası: kenar/perspektif düzeltme → kırpma/filtre → aynı görüntü üzerinde konumlu OCR. Türkçe karakterler ve sayfa geometrisi korunur.",
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                ProductSettingsSection("Ne okunacak?") {
+                    ProductSegmentedChoice(
+                        options = listOf(OcrWorkspaceMode.DOCUMENT_LAYOUT to "Yazı ve tablo", OcrWorkspaceMode.ANSWER_KEY to "Cevap anahtarı"),
+                        selected = mode,
+                        onSelect = { mode = it }
+                    )
+                    ProductSegmentedChoice(
+                        options = listOf(OcrWritingMode.PRINTED to "Basılı", OcrWritingMode.HANDWRITING to "El yazısı"),
+                        selected = writingMode,
+                        onSelect = { writingMode = it }
                     )
                 }
             }
 
             if (mode == OcrWorkspaceMode.ANSWER_KEY) {
                 item {
-                    OcrSectionCard(
-                        title = "Hedef Sınav",
-                        subtitle = "Ders ve soru yapısı seçilen sınavın optik formundan alınır."
+                    ProductSettingsSection(
+                        title = "Hangi sınavın anahtarı?"
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { examMenuOpen = true },
-                                shape = OptikShape.md
-                            ) {
-                                Text(
-                                    selectedExam?.name ?: "Sınav Seç",
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text("⌄")
-                            }
+                            ProductSelectField("Sınav", selectedExam?.name ?: "Sınav seç") { examMenuOpen = true }
                             DropdownMenu(expanded = examMenuOpen, onDismissRequest = { examMenuOpen = false }) {
                                 exams.forEach { exam ->
                                     DropdownMenuItem(
@@ -257,15 +218,15 @@ fun OcrWorkspaceScreen(onBack: () -> Unit) {
                             }
                         }
                         when {
-                            exams.isEmpty() -> Text("Önce bir sınav oluşturun.", color = MaterialTheme.colorScheme.error)
-                            selectedExam != null && target == null -> Text(
-                                "Seçili sınavın optik formu çözümlenemedi.",
-                                color = MaterialTheme.colorScheme.error
+                            exams.isEmpty() -> ProductNotice("Önce bir sınav oluştur.", tone = ProductBadgeTone.ORANGE)
+                            selectedExam != null && target == null -> ProductNotice(
+                                "Bu sınavın optik formu bulunamadı.",
+                                tone = ProductBadgeTone.RED
                             )
                             target != null -> Text(
-                                "${target.sections.size} ders/cevap bloğu · ${target.sections.sumOf { it.questionIds.size }} soru",
-                                fontSize = OptikTextSize.micro,
-                                color = MaterialTheme.colorScheme.primary
+                                "${target.sections.size} ders, ${target.sections.sumOf { it.questionIds.size }} soru",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -274,9 +235,9 @@ fun OcrWorkspaceScreen(onBack: () -> Unit) {
 
             item {
                 val canRead = !busy && (mode == OcrWorkspaceMode.DOCUMENT_LAYOUT || target != null)
-                OcrSectionCard(
-                    title = "Belgeyi Düzelt ve Tanı",
-                    subtitle = "Kamera veya galeriden alınan belge önce Google Document Scanner ile düzeltilir."
+                ProductSettingsSection(
+                    title = "Belge",
+                    description = "Fotoğraf çek veya galeriden seç; sayfa kendiliğinden düzeltilir."
                 ) {
                     OcrDocumentScannerButton(
                         enabled = canRead,
@@ -284,28 +245,18 @@ fun OcrWorkspaceScreen(onBack: () -> Unit) {
                         onPagesReady = ::processPages,
                         onStatus = { status = it }
                     )
-                    Text(
-                        "Tarayıcı içinden galeriyi de seçebilirsiniz. Ham görsel doğrudan OCR'a gönderilmez; düzeltilmiş sayfa üzerinde tanıma yapılır.",
-                        fontSize = OptikTextSize.micro,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     if (status.isNotBlank()) {
-                        Text(
-                            status,
-                            fontSize = OptikTextSize.micro,
-                            color = if (status.startsWith("OCR başarısız") || status.startsWith("Akıllı belge tarayıcı açılamadı")) {
-                                MaterialTheme.colorScheme.error
-                            } else MaterialTheme.colorScheme.primary
-                        )
+                        val failed = status.startsWith("OCR başarısız") || status.startsWith("Akıllı belge tarayıcı açılamadı")
+                        ProductNotice(status, tone = if (failed) ProductBadgeTone.RED else ProductBadgeTone.NEUTRAL)
                     }
                 }
             }
 
             recognition?.let { currentRecognition ->
                 item {
-                    OcrSectionCard(
-                        title = "Düzeni Korunan OCR",
-                        subtitle = "Tablo tablo olarak, metin kendi sayfa konumunda kalır. Yeşil çerçeveler tanınan alanları gösterir."
+                    ProductSettingsSection(
+                        title = "Okunan belge",
+                        description = "Yeşil çerçeveler okunan yerleri gösterir."
                     ) {
                         OcrLayoutPreview(currentRecognition)
                     }
@@ -349,9 +300,9 @@ fun OcrWorkspaceScreen(onBack: () -> Unit) {
             } else if (mode == OcrWorkspaceMode.ANSWER_KEY && parsed != null && currentTarget != null) {
                 if (parsed.warnings.isNotEmpty()) {
                     item {
-                        OcrSectionCard("Kontrol Gerekenler", "Belirsiz hücreler otomatik olarak doğru kabul edilmez.") {
+                        ProductSettingsSection("Kontrol et") {
                             parsed.warnings.forEach { warning ->
-                                Text("• $warning", fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.error)
+                                ProductNotice(warning, tone = ProductBadgeTone.ORANGE)
                             }
                         }
                     }
@@ -359,16 +310,9 @@ fun OcrWorkspaceScreen(onBack: () -> Unit) {
 
                 if (currentTarget.bookletChoices.isNotEmpty()) {
                     item {
-                        OcrSectionCard("Kitapçık", "Görseldeki kitapçık bilgisini doğrulayın.") {
+                        ProductSettingsSection("Kitapçık", "Görseldeki kitapçıkla aynı olsun.") {
                             Box(modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onClick = { bookletMenuOpen = true },
-                                    shape = OptikShape.md
-                                ) {
-                                    Text("Kitapçık ${selectedBooklet ?: "Seç"}", modifier = Modifier.weight(1f))
-                                    Text("⌄")
-                                }
+                                ProductSelectField("Kitapçık", selectedBooklet ?: "Seç") { bookletMenuOpen = true }
                                 DropdownMenu(expanded = bookletMenuOpen, onDismissRequest = { bookletMenuOpen = false }) {
                                     currentTarget.bookletChoices.forEach { value ->
                                         DropdownMenuItem(
@@ -405,9 +349,9 @@ fun OcrWorkspaceScreen(onBack: () -> Unit) {
                         answer == null || answer !in sectionByQuestion.getValue(questionId).allowedChoices
                     }
                     val bookletReady = currentTarget.bookletGridId == null || !selectedBooklet.isNullOrBlank()
-                    OcrSectionCard(
-                        "Cevap Anahtarına Aktar",
-                        if (missing == 0) "Tüm cevaplar kontrol edildi." else "$missing soru henüz boş veya geçersiz."
+                    ProductSettingsSection(
+                        "Anahtarı kaydet",
+                        if (missing == 0) "Bütün soruların cevabı var." else "$missing sorunun cevabı eksik."
                     ) {
                         Button(
                             modifier = Modifier.fillMaxWidth(),
@@ -444,72 +388,21 @@ fun OcrWorkspaceScreen(onBack: () -> Unit) {
 }
 
 @Composable
-internal fun OcrSectionCard(title: String, subtitle: String? = null, content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = OptikShape.lg,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(OptikBorder.hairline, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(13.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            Text(title, fontSize = OptikTextSize.bodyLarge, fontWeight = FontWeight.SemiBold)
-            subtitle?.let { Text(it, fontSize = OptikTextSize.micro, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            content()
-        }
-    }
-}
-
-@Composable
-internal fun OcrChoiceButton(modifier: Modifier, label: String, selected: Boolean, onClick: () -> Unit) {
-    if (selected) {
-        FilledTonalButton(modifier = modifier, onClick = onClick, shape = OptikShape.md) {
-            Text("$label ✓", fontSize = OptikTextSize.micro)
-        }
-    } else {
-        OutlinedButton(modifier = modifier, onClick = onClick, shape = OptikShape.md) {
-            Text(label, fontSize = OptikTextSize.micro)
-        }
-    }
-}
-
-@Composable
 private fun OcrAnswerSection(
     section: ManualAnswerSection,
     answers: Map<String, String>,
     onAnswerChange: (String, String) -> Unit
 ) {
-    OcrSectionCard(section.label, "${section.questionIds.size} soru · görsel konumlarından okundu") {
+    ProductSettingsSection(section.label, "${section.questionIds.size} soru") {
         section.questionIds.forEachIndexed { index, questionId ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Text("${index + 1}", modifier = Modifier.size(32.dp), fontSize = OptikTextSize.small, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${index + 1}", modifier = Modifier.width(32.dp), style = numeralStyle(OptikTextSize.title))
                 section.allowedChoices.sorted().forEach { choice ->
-                    val selected = answers[questionId] == choice
-                    Surface(
-                        modifier = Modifier.size(38.dp).clickable { onAnswerChange(questionId, choice) },
-                        shape = CircleShape,
-                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(
-                            if (selected) 1.6.dp else 1.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                        )
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(choice, fontSize = OptikTextSize.small, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-                        }
-                    }
+                    AnswerBubble(choice, selected = answers[questionId] == choice, onClick = { onAnswerChange(questionId, choice) })
                 }
                 Spacer(Modifier.weight(1f))
                 if (answers[questionId] == null) {
-                    Text("?", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Rounded.PriorityHigh, contentDescription = "Cevap yok", tint = OptikTheme.result.warning)
                 }
             }
         }

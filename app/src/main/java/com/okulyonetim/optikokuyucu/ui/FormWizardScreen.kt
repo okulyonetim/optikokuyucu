@@ -13,14 +13,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerAutoLayout
@@ -44,7 +46,7 @@ import com.okulyonetim.optikokuyucu.settings.AppSettings
 import com.okulyonetim.optikokuyucu.settings.AppSettingsRepository
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 
 /** Asks for lessons and question counts and lays out the whole form. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -82,62 +84,51 @@ internal fun FormWizardScreen(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().background(MaterialTheme.colorScheme.background)
     ) {
         ProductTopBar(
-            title = "Form Sihirbazı",
-            leadingText = "‹",
-            onLeadingClick = onCancel,
-            actionText = "Oluştur",
-            onActionClick = built?.let { document -> { onComplete(document, suggestedName(spec, preset)) } },
-            showAutomaticBack = false
+            title = "Form sihirbazı",
+            onBack = onCancel,
+            actions = {
+                ProductBarButton("Oluştur", enabled = built != null) { built?.let { onComplete(it, suggestedName(spec, preset)) } }
+            }
         )
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = OptikSpacing.page).padding(bottom = OptikSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
         ) {
-            ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text("${spec.lessons.size} ders · ${spec.questionCount} soru · $page", fontWeight = FontWeight.SemiBold)
-                    when {
-                        issue != null -> Text(issue, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        built != null -> Text(
-                            "✓ Sayfaya sığıyor",
-                            color = OptikTheme.status.success.content,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        else -> {
-                            val fitting = remember(spec, base) {
-                                DesignerAutoLayout.firstFittingPage(spec.orientation) { size, orientation ->
-                                    DesignerFormWizard.build(spec.copy(paperSize = size, orientation = orientation), base)
-                                }
-                            }
-                            Text(
-                                "Bu sayfaya sığmıyor." + fittingPageHint(fitting),
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall
-                            )
+            Text(
+                "${spec.lessons.size} ders, ${spec.questionCount} soru, $page",
+                modifier = Modifier.padding(start = OptikSpacing.xs),
+                style = MaterialTheme.typography.titleMedium
+            )
+            when {
+                issue != null -> ProductNotice(issue, tone = ProductBadgeTone.RED)
+                built != null -> ProductNotice("Sayfaya sığıyor", tone = ProductBadgeTone.GREEN)
+                else -> {
+                    val fitting = remember(spec, base) {
+                        DesignerAutoLayout.firstFittingPage(spec.orientation) { size, orientation ->
+                            DesignerFormWizard.build(spec.copy(paperSize = size, orientation = orientation), base)
                         }
                     }
-                    if (DesignerItems.all(base).isNotEmpty()) {
-                        Text(
-                            "Formdaki mevcut alanların yerine geçer. Geri Al ile dönebilirsiniz.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    ProductNotice("Bu sayfaya sığmıyor." + fittingPageHint(fitting), tone = ProductBadgeTone.RED)
                 }
+            }
+            if (DesignerItems.all(base).isNotEmpty()) {
+                Text(
+                    "Formdaki mevcut alanların yerine geçer; geri alabilirsin.",
+                    modifier = Modifier.padding(horizontal = OptikSpacing.xs),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             ProductSettingsSection(
                 title = "Sınav",
-                description = "Hazır dağılımla başlayın, sonra değiştirin.",
+                description = "Hazır dağılımla başla, sonra değiştir.",
                 modifier = Modifier.fillMaxWidth()
             ) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm), verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
                     FormWizardSpec.PRESETS.forEach { (name, chosen) ->
                         ProductFilterPill(label = name, selected = preset == name, onClick = {
                             preset = name
@@ -145,7 +136,7 @@ internal fun FormWizardScreen(
                         })
                     }
                 }
-                OutlinedTextField(
+                ProductTextField(
                     value = spec.title,
                     onValueChange = { spec = spec.copy(title = it.take(60)) },
                     modifier = Modifier.fillMaxWidth(),
@@ -157,12 +148,12 @@ internal fun FormWizardScreen(
 
             ProductSettingsSection(
                 title = "Dersler",
-                description = "Ders adını ve soru sayısını yazın.",
+                description = "Ders adını ve soru sayısını yaz.",
                 modifier = Modifier.fillMaxWidth()
             ) {
                 spec.lessons.forEachIndexed { index, lesson ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        OutlinedTextField(
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+                        ProductTextField(
                             value = lesson.name,
                             onValueChange = { name -> updateLesson(index) { it.copy(name = name.take(30)) } },
                             modifier = Modifier.weight(1f),
@@ -170,7 +161,7 @@ internal fun FormWizardScreen(
                             singleLine = true,
                             shape = OptikShape.md
                         )
-                        OutlinedTextField(
+                        ProductTextField(
                             value = lesson.questionCount.takeIf { it > 0 }?.toString().orEmpty(),
                             onValueChange = { text ->
                                 if (text.length <= 3 && text.all(Char::isDigit)) {
@@ -183,20 +174,22 @@ internal fun FormWizardScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             shape = OptikShape.md
                         )
-                        TextButton(
-                            enabled = spec.lessons.size > 1,
-                            onClick = { spec = spec.copy(lessons = spec.lessons.filterIndexed { i, _ -> i != index }) }
-                        ) { Text("Sil") }
+                        ProductBarAction(Icons.Rounded.Close, "Dersi sil", enabled = spec.lessons.size > 1) {
+                            spec = spec.copy(lessons = spec.lessons.filterIndexed { i, _ -> i != index })
+                        }
                     }
                 }
-                ProductFilterPill(label = "+ Ders Ekle", selected = false, onClick = {
+                ProductSecondaryButton(onClick = {
                     val used = spec.lessons.mapTo(hashSetOf()) { TurkishText.searchKey(it.name) }
                     val name = subjects.firstOrNull { TurkishText.searchKey(it) !in used } ?: "Ders ${spec.lessons.size + 1}"
                     spec = spec.copy(lessons = spec.lessons + FormWizardLesson(name, spec.lessons.last().questionCount))
-                })
+                }) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(20.dp))
+                    Text("Ders ekle", style = MaterialTheme.typography.labelLarge)
+                }
                 if (spec.lessons.size > 1) {
                     Text("Soru numaraları", style = MaterialTheme.typography.labelMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm), verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
                         ProductFilterPill(label = "Her ders 1'den", selected = !spec.continuousNumbering, onClick = {
                             spec = spec.copy(continuousNumbering = false)
                         })
@@ -223,13 +216,13 @@ internal fun FormWizardScreen(
             }
 
             ProductSettingsSection(
-                title = "Yazı Alanları",
+                title = "Yazı alanları",
                 description = "Öğrencinin elle dolduracağı bilgiler. Öğrenciye özel formda kendiliğinden yazılır.",
                 modifier = Modifier.fillMaxWidth()
             ) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm), verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
                     FormWizardSpec.INFORMATION_FIELDS.forEach { field ->
-                        ProductFilterPill(label = field.displayName, selected = field in spec.information, onClick = {
+                        ProductFilterPill(label = field.displayName, selected = field in spec.information, multiple = true, onClick = {
                             spec = spec.copy(
                                 information = if (field in spec.information) spec.information - field else spec.information + field
                             )
@@ -258,7 +251,7 @@ internal fun FormWizardScreen(
 @Composable
 private fun <T> WizardOptions(title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     Text(title, style = MaterialTheme.typography.labelMedium)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm), verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
         options.forEach { option ->
             ProductFilterPill(label = label(option), selected = option == selected, onClick = { onSelect(option) })
         }

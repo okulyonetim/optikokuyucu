@@ -2,19 +2,20 @@ package com.okulyonetim.optikokuyucu.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.LocalTextStyle
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.exam.BookletItemAnalysis
 import com.okulyonetim.optikokuyucu.exam.ExamLessonNames
 import com.okulyonetim.optikokuyucu.exam.questionDisplayNumber
 import com.okulyonetim.optikokuyucu.exam.questionLessonPrefix
+import com.okulyonetim.optikokuyucu.text.TurkishText
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
 import kotlin.math.roundToInt
 
 private const val HARDEST_COUNT = 5
@@ -37,37 +38,36 @@ fun ExamItemAnalysisCard(
 
     ProductSettingsSection(
         modifier = modifier,
-        title = "Soru Analizi",
-        description = "Doğru yanıt oranı en düşük sorular ve kontrol gerektirenler."
+        title = "En çok zorlanılan sorular",
+        description = "Doğru yanıt oranı en düşük olanlar"
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            hardest.forEach { (booklet, stat) ->
-                val distractor = stat.wrongChoiceCounts.firstOrNull()
-                Text(
-                    text = buildString {
-                        append(questionLabel(booklet, stat.questionId, lessonNames))
-                        append(" · %${percent(stat.correctRate)} doğru")
-                        if (distractor != null) append(" · en çok işaretlenen yanlış: ${distractor.first} (${distractor.second})")
-                    },
-                    fontSize = OptikTextSize.small,
-                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-                )
-            }
-            if (review.isNotEmpty()) {
-                Text(
-                    text = "! Anahtarı kontrol edin",
-                    fontSize = OptikTextSize.small,
-                    fontWeight = FontWeight.SemiBold,
-                    color = OptikTheme.status.warning.content
-                )
-                review.forEach { (booklet, stat) ->
-                    Text(
-                        text = "${questionLabel(booklet, stat.questionId, lessonNames)}: başarılı öğrenciler, zayıflardan daha az doğru yanıtladı.",
-                        fontSize = OptikTextSize.small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+        hardest.forEach { (booklet, stat) ->
+            val distractor = stat.wrongChoiceCounts.firstOrNull()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(OptikSpacing.md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+                    Text(questionLabel(booklet, stat.questionId, lessonNames), style = MaterialTheme.typography.titleSmall)
+                    if (distractor != null) {
+                        Text(
+                            "En çok işaretlenen yanlış ${distractor.first} (${distractor.second} öğrenci)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
+                Text("%${percent(stat.correctRate)}", style = numeralStyle(OptikTextSize.titleLarge))
             }
+        }
+        if (review.isNotEmpty()) {
+            ProductNotice(
+                text = "Anahtarı kontrol et: " + review.joinToString("; ") { (booklet, stat) ->
+                    questionLabel(booklet, stat.questionId, lessonNames)
+                } + ". Bu soruları başarılı öğrenciler zayıflardan daha az doğru yanıtladı.",
+                tone = ProductBadgeTone.ORANGE
+            )
         }
     }
 }
@@ -78,5 +78,5 @@ private fun questionLabel(booklet: String?, questionId: String, lessonNames: Exa
     listOfNotNull(
         booklet?.let { "$it kitapçığı" },
         questionLessonPrefix(questionId)?.let(lessonNames::nameOf),
-        "Soru ${questionDisplayNumber(questionId)}"
-    ).joinToString(" · ")
+        "soru ${questionDisplayNumber(questionId)}"
+    ).joinToString(", ").replaceFirstChar { it.titlecase(TurkishText.LOCALE) }

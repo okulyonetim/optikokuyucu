@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,17 +21,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.okulyonetim.optikokuyucu.BuildConfig
+import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import com.okulyonetim.optikokuyucu.update.ApkCheck
 import com.okulyonetim.optikokuyucu.update.AppUpdateInfo
 import com.okulyonetim.optikokuyucu.update.AppUpdateManager
-import com.okulyonetim.optikokuyucu.update.ApkCheck
 import com.okulyonetim.optikokuyucu.update.StartupUpdatePrompt
-import kotlinx.coroutines.launch
 import java.io.File
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun AppUpdateSettingsCard() {
@@ -132,88 +129,47 @@ internal fun AppUpdateSettingsCard() {
         if (StartupUpdatePrompt.shouldAutoCheck(context)) checkForUpdate()
     }
 
-    ProductSettingsSection(
-        title = "Uygulama Güncellemesi",
-        description = "Yeni sürümü uygulamadan çıkmadan kontrol edin, indirin ve Android güncelleme ekranını açın.",
-        accentColor = MaterialTheme.colorScheme.primary
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    "Yüklü sürüm",
-                    fontSize = OptikTextSize.micro,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    "${BuildConfig.VERSION_NAME}  ·  ${BuildConfig.VERSION_CODE}",
-                    fontSize = OptikTextSize.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+    ProductSettingsSection(title = "Uygulama sürümü") {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OptikSpacing.xxs)) {
+                Text(BuildConfig.VERSION_NAME, style = numeralStyle(OptikTextSize.heading))
+                Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (checking || downloading) {
-                CircularProgressIndicator(modifier = Modifier.padding(8.dp))
-            }
+            if (checking || downloading) CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
         }
 
         update?.let { available ->
-            Text(
-                "Yeni sürüm ${available.versionName}",
-                fontSize = OptikTextSize.bodyLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
+            ProductNotice("Yeni sürüm hazır: ${available.versionName}", tone = ProductBadgeTone.GREEN)
             available.notes.trim().takeIf { it.isNotEmpty() }?.let { notes ->
-                Text(
-                    notes.take(260),
-                    fontSize = OptikTextSize.micro,
-                    lineHeight = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text(notes.take(260), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
         progress?.let { fraction ->
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth()
-            )
+            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
         }
 
-        Text(
-            status,
-            fontSize = OptikTextSize.micro,
-            lineHeight = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        if (update == null) {
-            OutlinedButton(
+        if (update != null) {
+            ProductPrimaryButton(
+                text = if (downloading) "İndiriliyor…" else "İndir ve güncelle",
+                onClick = ::downloadAndInstall,
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !checking && !downloading,
-                onClick = ::checkForUpdate
-            ) {
-                Text(if (checking) "Kontrol ediliyor…" else "Güncellemeyi Kontrol Et")
-            }
-        } else {
-            Button(
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !checking && !downloading,
-                onClick = ::downloadAndInstall
-            ) {
-                Text(if (downloading) "İndiriliyor…" else "İndir ve Güncelle")
-            }
-            OutlinedButton(
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !checking && !downloading,
-                onClick = ::checkForUpdate
-            ) {
-                Text("Yeniden Kontrol Et")
-            }
+                enabled = !checking && !downloading
+            )
+        }
+        ProductSecondaryButton(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !checking && !downloading,
+            onClick = ::checkForUpdate
+        ) {
+            Text(
+                when {
+                    checking -> "Kontrol ediliyor…"
+                    update == null -> "Güncellemeyi kontrol et"
+                    else -> "Yeniden kontrol et"
+                },
+                style = MaterialTheme.typography.labelLarge
+            )
         }
     }
 }

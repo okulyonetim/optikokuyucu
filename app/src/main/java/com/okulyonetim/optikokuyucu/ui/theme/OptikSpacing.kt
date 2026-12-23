@@ -10,9 +10,15 @@ object OptikSpacing {
     val md = 12.dp
     val lg = 16.dp
     val xl = 24.dp
+
+    /** Ekran kenarı ile içerik arası; her sayfada aynıdır. */
+    val page = 16.dp
+
+    /** Tek yaprak gibi duran liste satırlarının arası. */
+    val segment = 2.dp
 }
 
-/** Çizgi kalınlıkları. */
+/** Çizgi kalınlıkları. Yüzeyler tonla ayrıldığından çizgi yalnız odak ve ayraç için kullanılır. */
 object OptikBorder {
     val hairline = 1.dp
     val regular = 1.5.dp

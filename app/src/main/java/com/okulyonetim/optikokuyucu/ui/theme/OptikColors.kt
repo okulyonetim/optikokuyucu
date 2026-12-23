@@ -4,15 +4,20 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 /*
  * Optik Okuyucu renkleri. Uygulamadaki TÜM renk kararları bu dosyada verilir; ekranlar ham
  * `Color(0x…)` yerine MaterialTheme.colorScheme veya OptikTheme.colors / OptikOverlay kullanır.
  *
+ * Palet uygulama simgesinden gelir: çam yeşili, hardal ve mercan. Açık tema optik kağıdın soğuk
+ * beyazı, koyu tema kara tahtanın siyahıdır. Yüzeyler çizgiyle değil tonla ayrılır; büyük yüzeyler
+ * marka rengiyle boyanmaz, renk yalnız küçük öğelerde (düğme, baloncuk, rozet) görünür.
+ *
+ * Her renk tek iş görür: çam = etkileşim, hardal = sayfadaki tek ana iş, yeşil/mercan/kehribar =
+ * doğru/yanlış/kontrol. Süs için renk kullanılmaz.
+ *
  * Her metin/zemin çifti WCAG AA (4.5:1) sağlar; bu, OptikThemeContrastTest ile doğrulanır.
- * Renk değiştirirken önce o testi çalıştırın.
  */
 
 /** Zemin üzerinde okunan içerik rengi + hafif dolgu rengi (rozetler, uyarı şeritleri). */
@@ -44,147 +49,136 @@ class OptikExtendedColors(
     val isDark: Boolean,
     val status: OptikStatusColors,
     val result: OptikResultColors,
-    /** Üst çubuk ve vurgu kartlarının gradyanı. */
-    val heroBrush: Brush,
-    /** [heroBrush] üzerindeki metin/ikon rengi. */
-    val onHero: Color
+    /** Sayfadaki tek ana iş (Kağıt Oku). Üzerinde her zaman koyu yazı bulunur, beyaz yazı olmaz. */
+    val highlight: Color,
+    val onHighlight: Color
 )
 
 /** Ham marka paleti. Yalnız bu paket kullanır. */
 internal object OptikPalette {
-    val Indigo = Color(0xFF4318C9)
-    val IndigoContainer = Color(0xFFEBE6FF)
-    val OnIndigoContainer = Color(0xFF2D0E8F)
-    val Amber = Color(0xFFB45309)
-    val AmberContainer = Color(0xFFFEF3C7)
-    val OnAmberContainer = Color(0xFF451A03)
-    val Teal = Color(0xFF0E7490)
-    val TealContainer = Color(0xFFCFFAFE)
-    val OnTealContainer = Color(0xFF164E63)
-    val Rose = Color(0xFF9F1239)
-
-    val HeroLightStart = Indigo
-    val HeroLightEnd = Teal
-    val HeroDarkStart = Color(0xFF1E1257)
-    val HeroDarkEnd = Color(0xFF0C3B52)
+    val Pine = Color(0xFF14513D)
+    val PineDeep = Color(0xFF0E3A2C)
+    val Mustard = Color(0xFFE5AC3D)
+    val MustardInk = Color(0xFF2B1D00)
+    val PaperInk = Color(0xFF10231B)
 }
 
 internal fun optikLightColorScheme(): ColorScheme = lightColorScheme(
-    primary = OptikPalette.Indigo,
+    primary = OptikPalette.Pine,
     onPrimary = Color.White,
-    primaryContainer = OptikPalette.IndigoContainer,
-    onPrimaryContainer = OptikPalette.OnIndigoContainer,
-    inversePrimary = Color(0xFFC9BDFF),
-    secondary = OptikPalette.Amber,
+    primaryContainer = Color(0xFFD6EBE0),
+    onPrimaryContainer = OptikPalette.PineDeep,
+    inversePrimary = Color(0xFF8FD8B5),
+    secondary = Color(0xFF45665A),
     onSecondary = Color.White,
-    secondaryContainer = OptikPalette.AmberContainer,
-    onSecondaryContainer = OptikPalette.OnAmberContainer,
-    tertiary = OptikPalette.Teal,
+    secondaryContainer = Color(0xFFDFE9E4),
+    onSecondaryContainer = Color(0xFF173B2E),
+    tertiary = Color(0xFF8A5800),
     onTertiary = Color.White,
-    tertiaryContainer = OptikPalette.TealContainer,
-    onTertiaryContainer = OptikPalette.OnTealContainer,
-    background = Color(0xFFF5F3FF),
-    onBackground = Color(0xFF1A1535),
+    tertiaryContainer = Color(0xFFFAE8C2),
+    onTertiaryContainer = Color(0xFF4A3000),
+    background = Color(0xFFF1F4F2),
+    onBackground = OptikPalette.PaperInk,
     surface = Color.White,
-    onSurface = Color(0xFF1A1535),
-    surfaceVariant = Color(0xFFEDE9FE),
-    onSurfaceVariant = Color(0xFF4B4869),
-    surfaceTint = OptikPalette.Indigo,
-    inverseSurface = Color(0xFF2B2742),
-    inverseOnSurface = Color(0xFFF2EFFF),
-    error = OptikPalette.Rose,
+    onSurface = OptikPalette.PaperInk,
+    surfaceVariant = Color(0xFFE8EDEA),
+    onSurfaceVariant = Color(0xFF4F6158),
+    surfaceTint = OptikPalette.Pine,
+    inverseSurface = Color(0xFF1B2E26),
+    inverseOnSurface = Color(0xFFEFF5F1),
+    error = Color(0xFFB3301F),
     onError = Color.White,
-    errorContainer = Color(0xFFFFE4E6),
-    onErrorContainer = Color(0xFF5F0A22),
-    outline = Color(0xFF77729A),
-    outlineVariant = Color(0xFFD4D0EA),
+    errorContainer = Color(0xFFFBE1DC),
+    onErrorContainer = Color(0xFF5F150A),
+    outline = Color(0xFF75877E),
+    outlineVariant = Color(0xFFD9E1DC),
     scrim = Color.Black,
-    // Tonal yüzey merdiveni: verilmezse Material kendi mor taban tonlarını kullanır ve
-    // BottomSheet/Dialog/Card gibi bileşenler uygulamanın paletinden kopuk görünür.
     surfaceBright = Color.White,
-    surfaceDim = Color(0xFFDFDCEC),
+    surfaceDim = Color(0xFFDCE3DF),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFFAF9FF),
-    surfaceContainer = Color(0xFFF3F1FC),
-    surfaceContainerHigh = Color(0xFFEDEBF8),
-    surfaceContainerHighest = Color(0xFFE7E4F4)
+    // Üstte açılan her şey beyaz kağıttır: Material alt sayfayı "low", menüyü "container",
+    // pencereyi "high" ile boyar.
+    surfaceContainerLow = Color(0xFFFBFCFB),
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color(0xFFE1E8E4)
 )
 
 internal fun optikDarkColorScheme(): ColorScheme = darkColorScheme(
-    primary = Color(0xFFB8A8FF),
-    onPrimary = Color(0xFF1E0A6E),
-    primaryContainer = Color(0xFF2D0E8F),
-    onPrimaryContainer = Color(0xFFEBE6FF),
-    inversePrimary = OptikPalette.Indigo,
-    secondary = Color(0xFFFCD34D),
-    onSecondary = Color(0xFF451A03),
-    secondaryContainer = Color(0xFF6B3407),
-    onSecondaryContainer = Color(0xFFFEF3C7),
-    tertiary = Color(0xFF67E8F9),
-    onTertiary = Color(0xFF0E4F5E),
-    tertiaryContainer = Color(0xFF164E63),
-    onTertiaryContainer = Color(0xFFCFFAFE),
-    background = Color(0xFF0C0A1A),
-    onBackground = Color(0xFFE8E4FF),
-    surface = Color(0xFF18162B),
-    onSurface = Color(0xFFE8E4FF),
-    surfaceVariant = Color(0xFF221F38),
-    onSurfaceVariant = Color(0xFFA09BC0),
-    surfaceTint = Color(0xFFB8A8FF),
-    inverseSurface = Color(0xFFE8E4FF),
-    inverseOnSurface = Color(0xFF2B2742),
-    error = Color(0xFFFCA5A5),
-    onError = Color(0xFF7F1D1D),
-    errorContainer = Color(0xFF5F1A2A),
-    onErrorContainer = Color(0xFFFFD9DE),
-    outline = Color(0xFF8A85A8),
-    outlineVariant = Color(0xFF2D2B45),
+    primary = Color(0xFF8FD8B5),
+    onPrimary = Color(0xFF05281B),
+    primaryContainer = Color(0xFF1E4A38),
+    onPrimaryContainer = Color(0xFFCBF0DD),
+    inversePrimary = OptikPalette.Pine,
+    secondary = Color(0xFFADCCBF),
+    onSecondary = Color(0xFF16352A),
+    secondaryContainer = Color(0xFF2C4238),
+    onSecondaryContainer = Color(0xFFD5E9DF),
+    tertiary = Color(0xFFEBBB62),
+    onTertiary = Color(0xFF3A2600),
+    tertiaryContainer = Color(0xFF4B3610),
+    onTertiaryContainer = Color(0xFFFBE7BF),
+    background = Color(0xFF0C1411),
+    onBackground = Color(0xFFE7EFEA),
+    surface = Color(0xFF15201B),
+    onSurface = Color(0xFFE7EFEA),
+    surfaceVariant = Color(0xFF223029),
+    onSurfaceVariant = Color(0xFFA5B6AD),
+    surfaceTint = Color(0xFF8FD8B5),
+    inverseSurface = Color(0xFFE7EFEA),
+    inverseOnSurface = Color(0xFF1B2E26),
+    error = Color(0xFFFFB1A3),
+    onError = Color(0xFF5F150A),
+    errorContainer = Color(0xFF5C2015),
+    onErrorContainer = Color(0xFFFFDBD3),
+    outline = Color(0xFF7B8E84),
+    outlineVariant = Color(0xFF2B3A33),
     scrim = Color.Black,
-    surfaceBright = Color(0xFF38355A),
-    surfaceDim = Color(0xFF0C0A1A),
-    surfaceContainerLowest = Color(0xFF090816),
-    surfaceContainerLow = Color(0xFF141228),
-    surfaceContainer = Color(0xFF1C1A31),
-    surfaceContainerHigh = Color(0xFF25223D),
-    surfaceContainerHighest = Color(0xFF2F2C49)
+    surfaceBright = Color(0xFF32443B),
+    surfaceDim = Color(0xFF0C1411),
+    surfaceContainerLowest = Color(0xFF09100D),
+    surfaceContainerLow = Color(0xFF111B17),
+    surfaceContainer = Color(0xFF1A2721),
+    surfaceContainerHigh = Color(0xFF223029),
+    surfaceContainerHighest = Color(0xFF2A3A32)
 )
 
 internal val OptikLightExtendedColors = OptikExtendedColors(
     isDark = false,
     status = OptikStatusColors(
-        success = StatusColor(content = Color(0xFF065F46), container = Color(0xFFD1FAE5)),
-        warning = StatusColor(content = Color(0xFF92400E), container = Color(0xFFFEF3C7)),
-        danger = StatusColor(content = Color(0xFF9F1239), container = Color(0xFFFFE4E6)),
-        info = StatusColor(content = Color(0xFF075985), container = Color(0xFFE0F2FE))
+        success = StatusColor(content = Color(0xFF0F6B41), container = Color(0xFFD9F0E3)),
+        warning = StatusColor(content = Color(0xFF7D4F00), container = Color(0xFFFBEBCB)),
+        danger = StatusColor(content = Color(0xFFA32C1C), container = Color(0xFFFBE1DC)),
+        info = StatusColor(content = Color(0xFF1F5673), container = Color(0xFFDCECF4))
     ),
     result = OptikResultColors(
-        correct = Color(0xFF17803D),
-        wrong = Color(0xFFC62828),
-        warning = Color(0xFFB45309),
-        info = Color(0xFF1D4ED8),
+        correct = Color(0xFF13784A),
+        wrong = Color(0xFFBC3A26),
+        warning = Color(0xFF8A5800),
+        info = Color(0xFF2A6483),
         onFill = Color.White
     ),
-    heroBrush = Brush.linearGradient(listOf(OptikPalette.HeroLightStart, OptikPalette.HeroLightEnd)),
-    onHero = Color.White
+    highlight = OptikPalette.Mustard,
+    onHighlight = OptikPalette.MustardInk
 )
 
 internal val OptikDarkExtendedColors = OptikExtendedColors(
     isDark = true,
     status = OptikStatusColors(
-        success = StatusColor(content = Color(0xFF6EE7B7), container = Color(0xFF063B33)),
-        warning = StatusColor(content = Color(0xFFFCD34D), container = Color(0xFF4A2608)),
-        danger = StatusColor(content = Color(0xFFFDA4AF), container = Color(0xFF4D1024)),
-        info = StatusColor(content = Color(0xFF7DD3FC), container = Color(0xFF0C3A5C))
+        success = StatusColor(content = Color(0xFF86DDB1), container = Color(0xFF123E2B)),
+        warning = StatusColor(content = Color(0xFFF0C36C), container = Color(0xFF453110)),
+        danger = StatusColor(content = Color(0xFFFFB1A3), container = Color(0xFF54201A)),
+        info = StatusColor(content = Color(0xFF9CCDE6), container = Color(0xFF17394B))
     ),
     result = OptikResultColors(
-        correct = Color(0xFF4ADE80),
-        wrong = Color(0xFFF87171),
-        warning = Color(0xFFFBBF24),
-        info = Color(0xFF60A5FA),
-        onFill = Color(0xFF0C0A1A)
+        correct = Color(0xFF6FD3A0),
+        wrong = Color(0xFFFF9A87),
+        warning = Color(0xFFEBBB62),
+        info = Color(0xFF8CC4E0),
+        onFill = Color(0xFF0C1411)
     ),
-    heroBrush = Brush.linearGradient(listOf(OptikPalette.HeroDarkStart, OptikPalette.HeroDarkEnd)),
-    onHero = Color.White
+    highlight = Color(0xFFE9B44C),
+    onHighlight = OptikPalette.MustardInk
 )
 
 /**
@@ -192,11 +186,16 @@ internal val OptikDarkExtendedColors = OptikExtendedColors(
  * açık/koyu temadan bağımsızdırlar.
  */
 object OptikOverlay {
+    /** Kamera görüntüsü üstündeki yarı saydam panel ve üzerindeki yazılar. */
+    val panel = Color(0xD90C1411)
+    val panelContent = Color(0xFFF2F8F4)
+    val panelMuted = Color(0xFFB4C7BE)
+
     /** Sayfa kilitlendi / takip ediliyor çerçeveleri (kamera). */
-    val locked = Color(0xFF4ADE80)
-    val lockedBorder = Color(0xFF69D49F)
-    val tracking = Color(0xFFFBBF24)
-    val trackingAccent = Color(0xFFFFC75A)
+    val locked = Color(0xFF7BE0AC)
+    val lockedBorder = Color(0xFF7BE0AC)
+    val tracking = Color(0xFFF0BD55)
+    val trackingAccent = Color(0xFFF6CF7F)
 
     /** Okunan kâğıt üzerindeki işaret katmanları. */
     val key = Color(0xFF16A05D)
@@ -208,40 +207,18 @@ object OptikOverlay {
     /** Form editöründe çizilen yazıcı mürekkebi (kırmızımsı) ve kâğıt ızgarası. */
     val formInk = Color(0xFFB54848)
     val formInkDark = Color(0xFF9E3E3E)
-    val paperGridMinor = Color(0xFFE9ECF3)
-    val paperGridMajor = Color(0xFFD2D8E4)
-    val paperFrame = Color(0xFFBFC5D0)
-    val paperGuide = Color(0xFFD7DCE6)
+    val paperGridMinor = Color(0xFFEAEFEC)
+    val paperGridMajor = Color(0xFFD3DDD8)
+    val paperFrame = Color(0xFFBECBC4)
+    val paperGuide = Color(0xFFD6DFDA)
     val paperText = Color(0xFF555555)
+
+    /** Form editöründe seçili öğe ve hizalama kılavuzu. */
+    val selection = Color(0xFF1668C7)
+    val guide = Color(0xFF14835A)
 }
 
 /** Açılış ekranı sanat eserinin krem zemini (görselle birebir aynı olmalı). */
 object OptikBrand {
     val splashBackground = Color(0xFFFDFCF7)
-}
-
-/**
- * Gradyan dolgusu (beyaz metin taşır) ve kenarlık tonu ayrı verilir: dolgu uçları beyaz metin için
- * koyu, ton ise hem beyaz hem koyu zeminde en az 3:1 kontrast verecek orta parlaklıktadır.
- */
-@Immutable
-class OptikAccent(val start: Color, val end: Color, val tone: Color) {
-    val brush: Brush get() = Brush.linearGradient(listOf(start, end))
-}
-
-object OptikAccents {
-    private val palette = listOf(
-        OptikAccent(Color(0xFF6030E8), Color(0xFF4318C9), Color(0xFF7A5AF0)), // indigo
-        OptikAccent(Color(0xFF0E7490), Color(0xFF0F766E), Color(0xFF0C93AD)), // camgöbeği-yeşil
-        OptikAccent(Color(0xFFC2540A), Color(0xFFB45309), Color(0xFFC97614)), // amber-turuncu
-        OptikAccent(Color(0xFF7C3AED), Color(0xFF5B21B6), Color(0xFF9467F0)), // mor
-        OptikAccent(Color(0xFF047857), Color(0xFF15803D), Color(0xFF1F9D63))  // zümrüt
-    )
-
-    /** Aynı metin her zaman aynı vurgu rengini alır (isim, başlık vb.). */
-    fun forSeed(seed: String): OptikAccent {
-        val hash = seed.trim().uppercase().hashCode()
-        val positive = if (hash == Int.MIN_VALUE) 0 else kotlin.math.abs(hash)
-        return palette[positive % palette.size]
-    }
 }

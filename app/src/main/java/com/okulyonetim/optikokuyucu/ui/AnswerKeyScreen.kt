@@ -13,17 +13,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerStarterTemplates
@@ -56,13 +51,13 @@ import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSource
 import com.okulyonetim.optikokuyucu.omr.template.AnswerKeyTemplateTargetResolver
 import com.okulyonetim.optikokuyucu.omr.template.FileActiveTemplateSelectionRepository
 import com.okulyonetim.optikokuyucu.omr.template.OmrRecognitionBindingsResolver
+import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
-import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 
 @Composable
 fun AnswerKeyScreen(
@@ -84,7 +79,10 @@ fun AnswerKeyScreen(
 
     if (activeTemplate == null) {
         Column(modifier = Modifier.fillMaxSize()) {
-            ProductTopBar(title = "Cevap Anahtarları", leadingText = "‹", onLeadingClick = onBack)
+            ProductTopBar(
+                title = "Cevap Anahtarları",
+                onBack = onBack
+            )
             ProductEmptyState(
                 title = "Optik form bulunamadı",
                 body = "Seçili optik form sürümü bulunamadığı için cevap anahtarı oluşturulamadı.",
@@ -373,8 +371,7 @@ fun AnswerKeyScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         ProductTopBar(
             title = "Cevap Anahtarları",
-            leadingText = "‹",
-            onLeadingClick = onBack
+            onBack = onBack
         )
 
         Column(
@@ -384,7 +381,7 @@ fun AnswerKeyScreen(
                 .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
+            ProductPanel(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -445,7 +442,7 @@ fun AnswerKeyScreen(
                     description = "Manuel ve Excel işlemleri yalnız seçili kitapçığı günceller."
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
+                        ProductSecondaryButton(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { bookletMenuOpen = true },
                             shape = OptikShape.md
@@ -483,7 +480,7 @@ fun AnswerKeyScreen(
                 description = "Cevapları ABCD… biçiminde veya virgülle ayırarak girin."
             ) {
                 manualSections.forEach { section ->
-                    OutlinedTextField(
+                    ProductTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = manualEntries[section.id].orEmpty(),
                         onValueChange = { value ->
@@ -518,7 +515,7 @@ fun AnswerKeyScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    OutlinedButton(
+                    ProductSecondaryButton(
                         modifier = Modifier.weight(1f),
                         enabled = !busy,
                         onClick = {
@@ -530,7 +527,7 @@ fun AnswerKeyScreen(
                     ) {
                         Text("Excel", fontSize = OptikTextSize.micro)
                     }
-                    OutlinedButton(
+                    ProductSecondaryButton(
                         modifier = Modifier.weight(1f),
                         enabled = openCvReady && !busy,
                         onClick = { imagePicker.launch("image/*") },
@@ -538,7 +535,7 @@ fun AnswerKeyScreen(
                     ) {
                         Text("Galeri", fontSize = OptikTextSize.micro)
                     }
-                    OutlinedButton(
+                    ProductSecondaryButton(
                         modifier = Modifier.weight(1f),
                         enabled = openCvReady && !busy,
                         onClick = ::requestCamera,
@@ -620,7 +617,7 @@ private fun AnswerKeyCard(
 ) {
     val title = key.variantValue?.let { "Kitapçık $it" } ?: "Genel Anahtar"
     val answerPreview = key.answerKey.answers.entries.joinToString("  ") { (question, answer) -> "$question:$answer" }
-    ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
+    ProductPanel(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -658,7 +655,7 @@ private fun AnswerKeyCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
+                ProductSecondaryButton(
                     modifier = Modifier.weight(1f),
                     onClick = onExportXlsx,
                     shape = OptikShape.md

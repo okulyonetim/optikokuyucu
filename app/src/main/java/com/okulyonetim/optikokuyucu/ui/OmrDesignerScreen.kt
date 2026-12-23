@@ -18,14 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -195,12 +191,7 @@ fun OmrDesignerScreen(
             style = MaterialTheme.typography.bodySmall
         )
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        ) {
+        ProductPanel(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -215,7 +206,7 @@ fun OmrDesignerScreen(
                             Text("✓ ${starter.name}")
                         }
                     } else {
-                        OutlinedButton(
+                        ProductSecondaryButton(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { openDocument(starter) }
                         ) {
@@ -227,19 +218,14 @@ fun OmrDesignerScreen(
         }
 
         if (savedDocuments.isNotEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
+            ProductPanel(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text("Cihazdaki şablonlar", style = MaterialTheme.typography.titleSmall)
                     savedDocuments.forEach { saved ->
-                        OutlinedButton(
+                        ProductSecondaryButton(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { openDocument(saved) }
                         ) {
@@ -250,7 +236,7 @@ fun OmrDesignerScreen(
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
+        ProductPanel(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -442,15 +428,13 @@ fun OmrDesignerScreen(
             }
         )
 
-        Card(
+        ProductPanel(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = if (readability.canSave) {
+            color = if (readability.canSave) {
                     MaterialTheme.colorScheme.primaryContainer
                 } else {
                     MaterialTheme.colorScheme.errorContainer
                 }
-            )
         ) {
             Column(
                 modifier = Modifier.padding(12.dp),
@@ -474,7 +458,7 @@ fun OmrDesignerScreen(
             }
         }
 
-        OutlinedButton(
+        ProductSecondaryButton(
             modifier = Modifier.fillMaxWidth(),
             enabled = readability.canSave && openCvReady,
             onClick = { testCamera = true }
@@ -494,7 +478,7 @@ fun OmrDesignerScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(
+            ProductSecondaryButton(
                 modifier = Modifier.weight(1f),
                 enabled = history.canUndo(),
                 onClick = {
@@ -505,7 +489,7 @@ fun OmrDesignerScreen(
             ) {
                 Text("Geri Al")
             }
-            OutlinedButton(
+            ProductSecondaryButton(
                 modifier = Modifier.weight(1f),
                 enabled = history.canRedo(),
                 onClick = {
