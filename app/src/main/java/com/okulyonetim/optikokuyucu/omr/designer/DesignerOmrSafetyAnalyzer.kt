@@ -13,6 +13,7 @@ object DesignerOmrSafetyAnalyzer {
         val issues = mutableListOf<ReadabilityIssue>()
         issues += componentPageIssues(document)
         issues += componentOverlapIssues(document)
+        issues += labelOverlapIssues(document)
         issues += questionNumberIssues(document)
         issues += duplicateOmrIdIssues(document)
         issues += labelSizeIssues(document)
@@ -75,6 +76,25 @@ object DesignerOmrSafetyAnalyzer {
             }
         }
         return issues
+    }
+
+    /** Titles and question numbers are ink too: printed over a neighbour's bubbles they look like marks. */
+    private fun labelOverlapIssues(document: DesignerDocument): List<ReadabilityIssue> {
+        val components = document.components
+        return components.flatMap { printed ->
+            components.mapNotNull { marked ->
+                if (printed.id == marked.id) return@mapNotNull null
+                val marks = DesignerComponentGeometry.bounds(marked)
+                if (positiveAreaOverlap(DesignerComponentGeometry.bounds(printed), marks)) return@mapNotNull null
+                if (!positiveAreaOverlap(DesignerComponentGeometry.printedInk(printed), marks)) return@mapNotNull null
+                ReadabilityIssue(
+                    severity = ReadabilitySeverity.WARNING,
+                    type = ReadabilityIssueType.OMR_LABEL_OVERLAP,
+                    elementIds = listOf("component:${printed.id}", "component:${marked.id}"),
+                    message = "Bir alanın başlığı veya soru numarası başka bir alanın baloncuklarının üstüne geliyor."
+                )
+            }
+        }
     }
 
     /**

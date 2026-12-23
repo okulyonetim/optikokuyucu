@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -48,10 +47,14 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerAlignmentGuideMatch
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerComponentGeometry
+import com.okulyonetim.optikokuyucu.omr.designer.DesignerConflicts
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerDocument
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerDocumentEditor
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerEditSafety
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerEditorLayout
+import com.okulyonetim.optikokuyucu.omr.designer.DesignerItemKind
+import com.okulyonetim.optikokuyucu.omr.designer.DesignerItemRef
+import com.okulyonetim.optikokuyucu.omr.designer.DesignerItems
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerMobilePrecision
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerMobileViewport
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerPageGeometry
@@ -66,19 +69,23 @@ import com.okulyonetim.optikokuyucu.omr.designer.QuestionGroupComponent
 import com.okulyonetim.optikokuyucu.omr.designer.SingleChoiceComponent
 import com.okulyonetim.optikokuyucu.omr.template.TemplatePoint
 import com.okulyonetim.optikokuyucu.omr.template.TemplateRect
+import com.okulyonetim.optikokuyucu.ui.theme.OptikOverlay
+import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
+import com.okulyonetim.optikokuyucu.ui.theme.OptikTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
-import com.okulyonetim.optikokuyucu.ui.theme.OptikOverlay
-
-internal enum class StructuredSelectionKind { COMPONENT, VISUAL }
-internal data class StructuredPaperSelection(val kind: StructuredSelectionKind, val id: String)
 
 @Composable
 internal fun InteractivePaperWorkspace(
     document: DesignerDocument,
-    selection: StructuredPaperSelection?,
-    onSelectionChange: (StructuredPaperSelection?) -> Unit,
+    selection: List<DesignerItemRef>,
+    onSelectionChange: (List<DesignerItemRef>) -> Unit,
+    multiSelect: Boolean,
+    onMultiSelectChange: (Boolean) -> Unit,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     onDocumentChange: (DesignerDocument) -> Unit,
     onDirectDragActiveChange: (Boolean) -> Unit = {}
 ) {
@@ -96,15 +103,16 @@ internal fun InteractivePaperWorkspace(
         document.formSpec.paperSize,
         document.formSpec.orientation
     )
-    val editorDisplayPercent = (editorDisplayWidthScale * 100.0).roundToInt()
     val safe = remember(document.space) { DesignerPageGeometry.safeArea(document.space) }
     val compileResult = remember(document) { runCatching { DesignerTemplateCompiler.compile(document) } }
     val compiled = compileResult.getOrNull()
     val compileIssue = compileResult.exceptionOrNull()
+    val conflicts = remember(document, compiled) { DesignerConflicts.find(document, compiled) }
     val rows = remember(compiled) { compiled?.bubbleRows?.associateBy { it.id }.orEmpty() }
     val images = rememberDesignerImageBitmaps(document.visualElements)
     val currentDocument by rememberUpdatedState(document)
     val currentSelection by rememberUpdatedState(selection)
+    val currentMultiSelect by rememberUpdatedState(multiSelect)
     val currentOnSelectionChange by rememberUpdatedState(onSelectionChange)
     val currentOnDocumentChange by rememberUpdatedState(onDocumentChange)
     val currentOnDirectDragActiveChange by rememberUpdatedState(onDirectDragActiveChange)
@@ -114,6 +122,8 @@ internal fun InteractivePaperWorkspace(
     val exclusionFill = MaterialTheme.colorScheme.error.copy(alpha = 0.06f)
     val exclusionStroke = MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
     val guideColor = MaterialTheme.colorScheme.secondary
+    // The paper is white in both themes, so the highlight must not follow the dark theme.
+    val conflictColor = OptikOverlay.wrong
     val density = LocalDensity.current
 
     var displayMode by remember(document.id) { mutableStateOf(StructuredPaperDisplayMode.EDIT) }
@@ -151,7 +161,7 @@ internal fun InteractivePaperWorkspace(
         displayMode = mode
         panMode = false
         activeGuides = DesignerAlignmentGuideMatch()
-        if (mode == StructuredPaperDisplayMode.PREVIEW) currentOnSelectionChange(null)
+        if (mode == StructuredPaperDisplayMode.PREVIEW) currentOnSelectionChange(emptyList())
     }
 
     fun clampPanFor(newZoom: Float, proposed: Offset): Offset {
@@ -189,48 +199,19 @@ internal fun InteractivePaperWorkspace(
         )
     }
 
-    fun hitTest(point: TemplatePoint): StructuredPaperSelection? {
-        val visual = DesignerVisualGeometry.hitTest(currentDocument, point)
-        if (visual != null) return StructuredPaperSelection(StructuredSelectionKind.VISUAL, visual)
-        return DesignerComponentGeometry.hitTest(currentDocument, point)?.let {
-            StructuredPaperSelection(StructuredSelectionKind.COMPONENT, it)
-        }
-    }
+    fun hitTest(point: TemplatePoint): DesignerItemRef? =
+        DesignerVisualGeometry.hitTest(currentDocument, point)?.let(DesignerItemRef::visual)
+            ?: DesignerComponentGeometry.hitTest(currentDocument, point)?.let(DesignerItemRef::component)
 
-    fun boundsFor(candidate: DesignerDocument, target: StructuredPaperSelection): TemplateRect? = when (target.kind) {
-        StructuredSelectionKind.COMPONENT -> candidate.components.firstOrNull { it.id == target.id }?.let(DesignerComponentGeometry::bounds)
-        StructuredSelectionKind.VISUAL -> candidate.visualElements.firstOrNull { it.id == target.id }?.let(DesignerVisualGeometry::bounds)
-    }
+    fun insideSafe(candidate: DesignerDocument, items: List<DesignerItemRef>): Boolean =
+        items.all { item ->
+            val bounds = DesignerItems.placementBounds(candidate, item) ?: return false
+            DesignerEditSafety.isPlacementSafe(candidate, bounds)
+        } && (items.none { it.kind == DesignerItemKind.COMPONENT } ||
+            runCatching { DesignerTemplateCompiler.compile(candidate) }.isSuccess)
 
-    fun placementBoundsFor(candidate: DesignerDocument, target: StructuredPaperSelection): TemplateRect? = when (target.kind) {
-        StructuredSelectionKind.COMPONENT -> candidate.components.firstOrNull { it.id == target.id }
-            ?.let(DesignerComponentGeometry::interactionBounds)
-        StructuredSelectionKind.VISUAL -> candidate.visualElements.firstOrNull { it.id == target.id }?.let(DesignerVisualGeometry::bounds)
-    }
-
-    fun insideSafe(candidate: DesignerDocument, target: StructuredPaperSelection): Boolean {
-        val bounds = placementBoundsFor(candidate, target) ?: return false
-        if (!DesignerEditSafety.isPlacementSafe(candidate, bounds)) return false
-        if (target.kind == StructuredSelectionKind.COMPONENT &&
-            runCatching { DesignerTemplateCompiler.compile(candidate) }.isFailure
-        ) {
-            return false
-        }
-        return true
-    }
-
-    fun stationaryBounds(candidate: DesignerDocument, target: StructuredPaperSelection): List<TemplateRect> = buildList {
-        candidate.components.forEach { component ->
-            if (target.kind != StructuredSelectionKind.COMPONENT || component.id != target.id) {
-                add(DesignerComponentGeometry.bounds(component))
-            }
-        }
-        candidate.visualElements.forEach { element ->
-            if (target.kind != StructuredSelectionKind.VISUAL || element.id != target.id) {
-                add(DesignerVisualGeometry.bounds(element))
-            }
-        }
-    }
+    fun stationaryBounds(candidate: DesignerDocument, moving: DesignerItemRef): List<TemplateRect> =
+        DesignerItems.all(candidate).filter { it != moving }.mapNotNull { DesignerItems.bounds(candidate, it) }
 
     val viewportWidthDp = with(density) { viewportSize.width.toDp().value.toDouble() }
     val hundredZoom = if (physicalWidthMm != null && viewportWidthDp > 0.0) {
@@ -255,7 +236,7 @@ internal fun InteractivePaperWorkspace(
                     )
                     Text(
                         if (displayMode == StructuredPaperDisplayMode.EDIT) {
-                            "%$editorDisplayPercent tuval · Grid 2,5 mm · Snap 1 mm"
+                            "Kareler 2,5 mm · hareket 1 mm adımlarla"
                         } else {
                             "Baskı önizlemesi · düzenleme işaretleri gizli"
                         },
@@ -331,6 +312,23 @@ internal fun InteractivePaperWorkspace(
                 }
             }
 
+            if (editorChromeVisible) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ProductFilterPill(
+                        label = if (multiSelect) "Çoklu Seç ✓" else "Çoklu Seç",
+                        selected = multiSelect,
+                        onClick = { onMultiSelectChange(!multiSelect) }
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onUndo, enabled = canUndo) { Text("↶ Geri Al") }
+                    TextButton(onClick = onRedo, enabled = canRedo) { Text("↷ Yinele") }
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
@@ -344,14 +342,23 @@ internal fun InteractivePaperWorkspace(
                         if (directEditingEnabled && !panMode) {
                             detectTapGestures { offset ->
                                 if (size.width > 0 && size.height > 0) {
-                                    currentOnSelectionChange(hitTest(toCanonical(offset, size.width, size.height)))
+                                    val hit = hitTest(toCanonical(offset, size.width, size.height))
+                                    currentOnSelectionChange(
+                                        when {
+                                            !currentMultiSelect -> listOfNotNull(hit)
+                                            hit == null -> currentSelection
+                                            hit in currentSelection -> currentSelection - hit
+                                            else -> currentSelection + hit
+                                        }
+                                    )
                                 }
                             }
                         }
                     }
                     .pointerInput(document.id, panMode, displayMode) {
                         if (directEditingEnabled && !panMode) {
-                            var target: StructuredPaperSelection? = null
+                            var target: DesignerItemRef? = null
+                            var group = emptyList<DesignerItemRef>()
                             var resizeVisual = false
                             var panningCanvas = false
                             var baseline: DesignerDocument? = null
@@ -361,6 +368,7 @@ internal fun InteractivePaperWorkspace(
                             fun finishDirectDrag() {
                                 currentOnDirectDragActiveChange(false)
                                 target = null
+                                group = emptyList()
                                 baseline = null
                                 resizeVisual = false
                                 panningCanvas = false
@@ -371,11 +379,12 @@ internal fun InteractivePaperWorkspace(
                                 onDragStart = { offset ->
                                     if (size.width <= 0 || size.height <= 0) return@detectDragGestures
                                     val point = toCanonical(offset, size.width, size.height)
-                                    val selectedVisual = currentSelection?.takeIf { it.kind == StructuredSelectionKind.VISUAL }
+                                    val selectedVisual = currentSelection.singleOrNull()
+                                        ?.takeIf { it.kind == DesignerItemKind.VISUAL }
                                         ?.let { selected -> currentDocument.visualElements.firstOrNull { it.id == selected.id } }
                                     resizeVisual = selectedVisual?.let { DesignerResizeHandleGeometry.hitTest(it, point) } == true
                                     target = if (resizeVisual && selectedVisual != null) {
-                                        StructuredPaperSelection(StructuredSelectionKind.VISUAL, selectedVisual.id)
+                                        DesignerItemRef.visual(selectedVisual.id)
                                     } else {
                                         hitTest(point)
                                     }
@@ -384,7 +393,15 @@ internal fun InteractivePaperWorkspace(
                                     totalX = 0.0
                                     totalY = 0.0
                                     activeGuides = DesignerAlignmentGuideMatch()
-                                    if (target != null) currentOnSelectionChange(target)
+                                    target?.let { hit ->
+                                        // Dragging one of several selected items moves all of them.
+                                        group = when {
+                                            hit in currentSelection -> currentSelection
+                                            currentMultiSelect -> currentSelection + hit
+                                            else -> listOf(hit)
+                                        }
+                                        currentOnSelectionChange(group)
+                                    }
                                     currentOnDirectDragActiveChange(target != null || panningCanvas)
                                 },
                                 onDragEnd = ::finishDirectDrag,
@@ -412,17 +429,27 @@ internal fun InteractivePaperWorkspace(
                                         snapStep = snap,
                                         minSize = snap * 6.0
                                     )
-                                    selected.kind == StructuredSelectionKind.COMPONENT ->
+                                    group.size > 1 -> DesignerItems.translate(
+                                        base,
+                                        group,
+                                        DesignerDocumentEditor.snap(totalX, snap),
+                                        DesignerDocumentEditor.snap(totalY, snap)
+                                    )
+                                    selected.kind == DesignerItemKind.COMPONENT ->
                                         DesignerDocumentEditor.moveComponent(base, selected.id, totalX, totalY, snap)
                                     else -> DesignerDocumentEditor.moveVisualElement(base, selected.id, totalX, totalY, snap)
                                 }
-                                if (!insideSafe(rawCandidate, selected)) return@detectDragGestures
+                                if (!insideSafe(rawCandidate, group)) return@detectDragGestures
+                                if (group.size > 1) {
+                                    currentOnDocumentChange(rawCandidate)
+                                    return@detectDragGestures
+                                }
                                 if (resizeVisual) {
                                     activeGuides = DesignerAlignmentGuideMatch()
                                     currentOnDocumentChange(rawCandidate)
                                     return@detectDragGestures
                                 }
-                                val moving = boundsFor(rawCandidate, selected) ?: return@detectDragGestures
+                                val moving = DesignerItems.bounds(rawCandidate, selected) ?: return@detectDragGestures
                                 val guideMatch = DesignerMobilePrecision.resolveAlignmentGuides(
                                     moving = moving,
                                     stationary = stationaryBounds(rawCandidate, selected),
@@ -432,21 +459,10 @@ internal fun InteractivePaperWorkspace(
                                         DesignerMobilePrecision.ALIGNMENT_GUIDE_MM
                                     )
                                 )
-                                val aligned = when (selected.kind) {
-                                    StructuredSelectionKind.COMPONENT -> DesignerMobilePrecision.translateComponentExact(
-                                        rawCandidate,
-                                        selected.id,
-                                        guideMatch.deltaX,
-                                        guideMatch.deltaY
-                                    )
-                                    StructuredSelectionKind.VISUAL -> DesignerMobilePrecision.translateVisualExact(
-                                        rawCandidate,
-                                        selected.id,
-                                        guideMatch.deltaX,
-                                        guideMatch.deltaY
-                                    )
-                                }
-                                if (insideSafe(aligned, selected)) {
+                                val aligned = DesignerItems.translate(
+                                    rawCandidate, group, guideMatch.deltaX, guideMatch.deltaY
+                                )
+                                if (insideSafe(aligned, group)) {
                                     activeGuides = guideMatch
                                     currentOnDocumentChange(aligned)
                                 } else {
@@ -543,8 +559,20 @@ internal fun InteractivePaperWorkspace(
                             )
                         }
                         if (editorChromeVisible) {
-                            val selectedBounds = selection?.let { selected -> boundsFor(document, selected) }
-                            selectedBounds?.let {
+                            conflicts.flatMap { it.areas }.distinct().forEach {
+                                val topLeft = Offset(it.left.toFloat() * sx, it.top.toFloat() * sy)
+                                val areaSize = Size(it.width.toFloat() * sx, it.height.toFloat() * sy)
+                                drawRect(conflictColor.copy(alpha = 0.10f), topLeft, areaSize)
+                                drawRect(conflictColor, topLeft, areaSize, style = Stroke(3.5f))
+                            }
+                            conflicts.mapNotNull { it.overlap }.forEach {
+                                drawRect(
+                                    conflictColor.copy(alpha = 0.55f),
+                                    Offset(it.left.toFloat() * sx, it.top.toFloat() * sy),
+                                    Size(it.width.toFloat() * sx, it.height.toFloat() * sy)
+                                )
+                            }
+                            selection.mapNotNull { DesignerItems.bounds(document, it) }.forEach {
                                 drawRect(
                                     selectionColor,
                                     Offset(it.left.toFloat() * sx, it.top.toFloat() * sy),
@@ -552,7 +580,7 @@ internal fun InteractivePaperWorkspace(
                                     style = Stroke(2.3f)
                                 )
                             }
-                            selection?.takeIf { it.kind == StructuredSelectionKind.VISUAL }
+                            selection.singleOrNull()?.takeIf { it.kind == DesignerItemKind.VISUAL }
                                 ?.let { selected -> document.visualElements.firstOrNull { it.id == selected.id } }
                                 ?.let(DesignerResizeHandleGeometry::handlePoint)
                                 ?.let { handle ->
@@ -582,39 +610,45 @@ internal fun InteractivePaperWorkspace(
                 }
             }
 
+            if (editorChromeVisible) conflicts.take(MAX_SHOWN_CONFLICTS).forEach { conflict ->
+                Text(
+                    "! ${conflict.message}",
+                    color = if (conflict.blocking) MaterialTheme.colorScheme.error else OptikTheme.status.warning.content,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
             Text(
                 when {
                     displayMode == StructuredPaperDisplayMode.PREVIEW ->
                         "Önizleme: baskı görünümü. Yakınlaştırıp sayfayı gezdirebilirsiniz."
                     panMode ->
                         "Gezdir: tek parmakla kaydırın, iki parmakla yakınlaştırın."
+                    multiSelect ->
+                        "Çoklu seçim: öğelere dokunarak seçin veya bırakın; birini sürükleyince seçilenlerin hepsi taşınır."
                     else ->
                         "Düzenle: öğeyi sürükleyin; boş tuvalden sürükleyerek yakın görünümde sayfayı gezdirin."
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            if (editorChromeVisible) {
-                selection?.let { PrecisionGeometryCard(document, it, currentOnDocumentChange) }
-            }
         }
     }
 }
 
 @Composable
-private fun PrecisionGeometryCard(
+internal fun PrecisionGeometryCard(
     document: DesignerDocument,
-    selection: StructuredPaperSelection,
+    selection: DesignerItemRef,
     onDocumentChange: (DesignerDocument) -> Unit
 ) {
-    val component = selection.takeIf { it.kind == StructuredSelectionKind.COMPONENT }
+    val component = selection.takeIf { it.kind == DesignerItemKind.COMPONENT }
         ?.let { selected -> document.components.firstOrNull { it.id == selected.id } }
-    val visual = selection.takeIf { it.kind == StructuredSelectionKind.VISUAL }
+    val visual = selection.takeIf { it.kind == DesignerItemKind.VISUAL }
         ?.let { selected -> document.visualElements.firstOrNull { it.id == selected.id } }
     val frame: DesignerPrecisionFrame = when (selection.kind) {
-        StructuredSelectionKind.COMPONENT -> DesignerMobilePrecision.componentFrameMm(document, selection.id)
-        StructuredSelectionKind.VISUAL -> DesignerMobilePrecision.visualFrameMm(document, selection.id)
+        DesignerItemKind.COMPONENT -> DesignerMobilePrecision.componentFrameMm(document, selection.id)
+        DesignerItemKind.VISUAL -> DesignerMobilePrecision.visualFrameMm(document, selection.id)
     } ?: return
     val locked = visual?.locked == true
     val canResizeWidth = component?.let(DesignerMobilePrecision::componentCanResizeWidth) ?: true
@@ -664,7 +698,7 @@ private fun PrecisionGeometryCard(
                 enabled = valid,
                 onClick = {
                     val updated = when (selection.kind) {
-                        StructuredSelectionKind.COMPONENT -> DesignerMobilePrecision.setComponentFrameMm(
+                        DesignerItemKind.COMPONENT -> DesignerMobilePrecision.setComponentFrameMm(
                             document,
                             selection.id,
                             x!!,
@@ -672,7 +706,7 @@ private fun PrecisionGeometryCard(
                             width!!,
                             height!!
                         )
-                        StructuredSelectionKind.VISUAL -> DesignerMobilePrecision.setVisualFrameMm(
+                        DesignerItemKind.VISUAL -> DesignerMobilePrecision.setVisualFrameMm(
                             document,
                             selection.id,
                             x!!,
@@ -720,3 +754,5 @@ private fun formatWorkspaceMillimetres(value: Double): String = if (value == val
 } else {
     String.format(java.util.Locale.US, "%.1f", value)
 }
+
+private const val MAX_SHOWN_CONFLICTS = 3

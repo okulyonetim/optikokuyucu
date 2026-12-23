@@ -172,6 +172,14 @@ Desteklenmeyen veya yeniden tarama gerektirecek durumlar:
 - Türkçe arama ve sıralama `TurkishText` ile yapılır.
 - Ekranlar sınav verisini `ExamWorkspace` ile arka planda, yalnız o sınavın kayıtlarını okuyarak yükler.
 
+## Form editörü
+
+- Bütün alanların yeri tek motorla bulunur: `DesignerAutoLayout`. Form sihirbazı, kağıt boyutu/yönü değişimi ve "Yeniden Yerleştir" bunu kullanır. Baloncuk boyutu hiçbir kağıtta değişmez.
+- Sihirbaz (`DesignerFormWizard`) derslere okunur kimlik verir (`matematik`, `fen-bilimleri`); LGS ve Bursluluk puanlaması dersleri bu kimlikten tanır.
+- Her düzenleme `DesignerEditorState.edit` üzerinden geçer; geri al/yinele buna dayanır. Bir sürükleme tek adımdır.
+- Çakışma kuralları `DesignerOmrSafetyAnalyzer` ve `DesignerVisualSafetyAnalyzer` içindedir; `DesignerConflicts` bunları ekranda gösterilecek cümleye çevirir.
+- `DesignerTemplateSelfTest` formu basıldığı gibi çizer ve üç kez okur: işaretli, boş, loş ve eğik. Boş okuma, baloncuk üstüne basılan yazıları yakalar.
+
 ## Test stratejisi
 
 Fiziksel yazıcı olmadan sentetik test matrisi oluşturulacaktır:

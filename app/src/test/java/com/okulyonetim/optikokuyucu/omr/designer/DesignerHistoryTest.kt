@@ -64,4 +64,20 @@ class DesignerHistoryTest {
         assertFalse(history.canUndo())
         assertFalse(history.canRedo())
     }
+
+    @Test
+    fun `rebase changes every remembered state without a new undo step`() {
+        val history = DesignerHistory("A1")
+        history.commit("B1")
+        history.commit("C1")
+        history.undo()
+
+        history.rebase { it.dropLast(1) + "2" }
+
+        assertEquals("B2", history.current())
+        assertEquals("C2", history.redo())
+        assertEquals("B2", history.undo())
+        assertEquals("A2", history.undo())
+        assertFalse(history.canUndo())
+    }
 }

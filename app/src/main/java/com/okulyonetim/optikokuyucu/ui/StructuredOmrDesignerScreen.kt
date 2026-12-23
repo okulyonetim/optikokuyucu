@@ -1,11 +1,11 @@
 package com.okulyonetim.optikokuyucu.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,17 +15,14 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,9 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.okulyonetim.optikokuyucu.omr.designer.DesignerAlignment
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerAreaCatalog
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerAreaKind
-import com.okulyonetim.optikokuyucu.omr.designer.DesignerComponentGeometry
+import com.okulyonetim.optikokuyucu.omr.designer.DesignerArrangement
+import com.okulyonetim.optikokuyucu.omr.designer.DesignerAutoLayout
+import com.okulyonetim.optikokuyucu.omr.designer.DesignerConflicts
+import com.okulyonetim.optikokuyucu.omr.designer.DesignerDistribution
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerDocument
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerDocumentEditor
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerDraft
@@ -53,24 +54,27 @@ import com.okulyonetim.optikokuyucu.omr.designer.DesignerExamMode
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerExamPreset
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerFormSpec
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerImageElement
+import com.okulyonetim.optikokuyucu.omr.designer.DesignerItemKind
+import com.okulyonetim.optikokuyucu.omr.designer.DesignerItemRef
+import com.okulyonetim.optikokuyucu.omr.designer.DesignerItems
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerPageGeometry
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerPageOrientation
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerPaperSize
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerTemplateCompiler
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerTextElement
-import com.okulyonetim.optikokuyucu.omr.designer.DesignerVisualGeometry
 import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
 import com.okulyonetim.optikokuyucu.omr.designer.NumericGridComponent
 import com.okulyonetim.optikokuyucu.omr.designer.QuestionGroupComponent
 import com.okulyonetim.optikokuyucu.omr.designer.SingleChoiceComponent
 import com.okulyonetim.optikokuyucu.school.SchoolPortalManager
+import com.okulyonetim.optikokuyucu.text.TurkishText
+import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 
 private const val DRAFT_AUTOSAVE_DELAY_MS = 1_000L
 
@@ -91,7 +95,8 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
             )
         )
     }
-    var document by remember(initialDocument.id, initialDocument.version) { mutableStateOf(initialDocument) }
+    val editor = remember(initialDocument.id, initialDocument.version) { DesignerEditorState(initialDocument) }
+    val document = editor.document
     var formName by remember(initialDocument.id, initialDocument.version) {
         mutableStateOf(if (openRequest == null) "" else initialDocument.name)
     }
@@ -100,8 +105,9 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
     }
     var status by remember { mutableStateOf("") }
     var showAreaPicker by remember { mutableStateOf(false) }
-    var selection by remember { mutableStateOf<StructuredPaperSelection?>(null) }
-    var pendingDeleteSelection by remember { mutableStateOf<StructuredPaperSelection?>(null) }
+    var showWizard by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf<List<DesignerItemRef>>(emptyList()) }
+    var multiSelect by remember { mutableStateOf(false) }
     var workspaceDirectDragActive by remember { mutableStateOf(false) }
     var editingExistingId by remember { mutableStateOf<String?>(null) }
 
@@ -169,7 +175,7 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
             },
             confirmButton = {
                 TextButton(onClick = {
-                    document = draft.document
+                    editor.restart(draft.document)
                     formName = draft.formName
                     libraryMode = DesignerLibraryOpenMode.EDIT
                     restorableDraft = null
@@ -193,7 +199,7 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
             onBack = onBack,
             onEdit = {
                 libraryMode = DesignerLibraryOpenMode.EDIT
-                selection = null
+                selection = emptyList()
                 status = "Düzenleme modu açıldı."
                 feedback.info(status)
             }
@@ -214,62 +220,90 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
         imageEditorOpen = false
     }
 
-    fun placementIssue(candidate: DesignerDocument, target: StructuredPaperSelection): String? {
-        val bounds = when (target.kind) {
-            StructuredSelectionKind.COMPONENT -> candidate.components.firstOrNull { it.id == target.id }
-                ?.let(DesignerComponentGeometry::interactionBounds)
-            StructuredSelectionKind.VISUAL -> candidate.visualElements.firstOrNull { it.id == target.id }
-                ?.let(DesignerVisualGeometry::bounds)
-        } ?: return "Öğe form üzerinde bulunamadı. Değişiklik uygulanmadı."
-        return DesignerEditSafety.placementIssue(candidate, bounds)
+    fun warn(message: String) {
+        status = message
+        feedback.warning(message)
     }
 
+    /** Applies a change only when every touched item stays inside the usable page. */
     fun applyCandidate(
         candidate: DesignerDocument,
-        target: StructuredPaperSelection,
+        items: List<DesignerItemRef>,
         successText: String,
-        validateCompile: Boolean,
         notifySuccess: Boolean = true
     ): Boolean {
-        val issue = placementIssue(candidate, target)
+        val issue = items.firstNotNullOfOrNull { item ->
+            val bounds = DesignerItems.placementBounds(candidate, item)
+                ?: return@firstNotNullOfOrNull "Öğe form üzerinde bulunamadı. Değişiklik uygulanmadı."
+            DesignerEditSafety.placementIssue(candidate, bounds)
+        } ?: "Öğe form alanına sığmıyor veya geçerli OMR geometrisi oluşturmuyor. Boyutu/konumu düzeltin.".takeIf {
+            items.any { it.kind == DesignerItemKind.COMPONENT } &&
+                runCatching { DesignerTemplateCompiler.compile(candidate) }.isFailure
+        }
         if (issue != null) {
-            status = issue
-            feedback.warning(issue)
+            warn(issue)
             return false
         }
-        if (validateCompile && target.kind == StructuredSelectionKind.COMPONENT) {
-            val compileError = runCatching { DesignerTemplateCompiler.compile(candidate) }.exceptionOrNull()
-            if (compileError != null) {
-                val message = "Öğe form alanına sığmıyor veya geçerli OMR geometrisi oluşturmuyor. Boyutu/konumu düzeltin."
-                status = message
-                feedback.warning(message)
-                return false
-            }
-        }
-        document = candidate
+        editor.edit(candidate)
         status = successText
         if (notifySuccess) feedback.success(successText)
         return true
     }
 
+    fun changePage(
+        paperSize: DesignerPaperSize = document.formSpec.paperSize,
+        orientation: DesignerPageOrientation = document.formSpec.orientation
+    ) {
+        if (paperSize == document.formSpec.paperSize && orientation == document.formSpec.orientation) return
+        val page = "${paperSize.displayName} ${orientation.displayName.lowercase(TurkishText.LOCALE)}"
+        val changed = DesignerAutoLayout.changePage(document, paperSize, orientation)
+        if (changed == null) {
+            val fitting = DesignerAutoLayout.firstFittingPage(orientation) { size, turned ->
+                DesignerAutoLayout.changePage(document, size, turned)
+            }
+            warn("Form $page sayfaya sığmıyor, sayfa değiştirilmedi." + fittingPageHint(fitting))
+            return
+        }
+        editor.edit(changed)
+        selection = emptyList()
+        status = if (DesignerItems.all(changed).isEmpty()) "Sayfa $page yapıldı." else "Sayfa $page yapıldı, alanlar yeni sayfaya yerleştirildi."
+        feedback.info(status)
+    }
+
+    fun rearrange() {
+        val arranged = DesignerAutoLayout.arrange(document)
+        if (arranged == null) {
+            warn("Alanlar bu sayfaya üst üste gelmeden sığmıyor. Daha büyük kağıt seçin veya soru sayısını azaltın.")
+            return
+        }
+        editor.edit(arranged)
+        selection = emptyList()
+        status = "Alanlar yeniden yerleştirildi. Beğenmezseniz Geri Al'a dokunun."
+        feedback.success(status)
+    }
+
     fun saveDocument() {
         val name = formName.trim()
         if (name.isBlank()) {
-            status = "Form adı zorunludur."
-            feedback.warning(status)
+            warn("Form adı zorunludur.")
             return
         }
         val candidate = document.copy(name = name)
         val compileError = runCatching { DesignerTemplateCompiler.compile(candidate) }.exceptionOrNull()
         if (compileError != null) {
-            status = "Form kaydedilemedi: Bir veya daha fazla öğe form alanına sığmıyor."
-            feedback.warning(status)
+            warn("Form kaydedilemedi: Bir veya daha fazla öğe form alanına sığmıyor.")
             return
         }
+        DesignerConflicts.find(candidate, DesignerTemplateCompiler.compile(candidate))
+            .firstOrNull { it.blocking }
+            ?.let { conflict ->
+                warn("Form kaydedilemedi: ${conflict.message}")
+                return
+            }
         runCatching {
             repository.save(candidate)
         }.onSuccess { stored ->
-            document = stored
+            editor.onStored(stored)
             formName = stored.name
             baselineDocument = stored
             baselineName = stored.name
@@ -295,8 +329,8 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
                     return
                 }
         }
-        val target = StructuredPaperSelection(StructuredSelectionKind.COMPONENT, component.id)
-        if (applyCandidate(candidate, target, if (existing == null) "Alan eklendi." else "Alan güncellendi.", true)) {
+        val target = listOf(DesignerItemRef.component(component.id))
+        if (applyCandidate(candidate, target, if (existing == null) "Alan eklendi." else "Alan güncellendi.")) {
             selection = target
             clearEditing()
         }
@@ -309,11 +343,27 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
         } else {
             document.copy(visualElements = document.visualElements.map { if (it.id == element.id) element else it })
         }
-        val target = StructuredPaperSelection(StructuredSelectionKind.VISUAL, element.id)
-        if (applyCandidate(candidate, target, if (existing == null) "Alan eklendi." else "Alan güncellendi.", false)) {
+        val target = listOf(DesignerItemRef.visual(element.id))
+        if (applyCandidate(candidate, target, if (existing == null) "Alan eklendi." else "Alan güncellendi.")) {
             selection = target
             clearEditing()
         }
+    }
+
+    if (showWizard) {
+        FormWizardScreen(
+            base = document,
+            onCancel = { showWizard = false },
+            onComplete = { built, suggestedName ->
+                showWizard = false
+                editor.edit(built)
+                selection = emptyList()
+                if (formName.isBlank()) formName = suggestedName
+                status = "Form oluşturuldu. İstediğiniz alanı seçip değiştirebilirsiniz."
+                feedback.success(status)
+            }
+        )
+        return
     }
 
     numberDraft?.let { draft ->
@@ -397,10 +447,10 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
     }
 
     fun editSelected() {
-        val selected = selection ?: return
+        val selected = selection.singleOrNull() ?: return
         editingExistingId = selected.id
         when (selected.kind) {
-            StructuredSelectionKind.COMPONENT -> when (val component = document.components.firstOrNull { it.id == selected.id }) {
+            DesignerItemKind.COMPONENT -> when (val component = document.components.firstOrNull { it.id == selected.id }) {
                 is NumericGridComponent -> {
                     numberDraft = component
                     numberPatternText = DesignerAreaCatalog.numberPatternText(component.values)
@@ -416,7 +466,7 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
                 null -> editingExistingId = null
             }
 
-            StructuredSelectionKind.VISUAL -> when (val element = document.visualElements.firstOrNull { it.id == selected.id }) {
+            DesignerItemKind.VISUAL -> when (val element = document.visualElements.firstOrNull { it.id == selected.id }) {
                 is DesignerTextElement -> descriptionDraft = element
                 is DesignerImageElement -> {
                     imageDraft = element
@@ -432,41 +482,37 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
     }
 
     fun duplicateSelected() {
-        val selected = selection ?: return
+        val selected = selection.singleOrNull() ?: return
         val offset = DesignerEditorLayout.canonicalForMillimeters(document, 4.0)
-        val id = nextDuplicateId(selected.id, selected.kind == StructuredSelectionKind.VISUAL)
+        val snap = DesignerEditorLayout.canonicalForMillimeters(document, 1.0)
+        val id = nextDuplicateId(selected.id, selected.kind == DesignerItemKind.VISUAL)
         val candidate = runCatching {
             when (selected.kind) {
-                StructuredSelectionKind.COMPONENT -> DesignerDocumentEditor.duplicateComponent(
-                    document,
-                    selected.id,
-                    id,
-                    offset,
-                    offset,
-                    DesignerEditorLayout.canonicalForMillimeters(document, 1.0)
-                )
-                StructuredSelectionKind.VISUAL -> DesignerDocumentEditor.duplicateVisualElement(
-                    document,
-                    selected.id,
-                    id,
-                    offset,
-                    offset,
-                    DesignerEditorLayout.canonicalForMillimeters(document, 1.0)
-                )
+                DesignerItemKind.COMPONENT ->
+                    DesignerDocumentEditor.duplicateComponent(document, selected.id, id, offset, offset, snap)
+                DesignerItemKind.VISUAL ->
+                    DesignerDocumentEditor.duplicateVisualElement(document, selected.id, id, offset, offset, snap)
             }
         }.getOrElse { error ->
             status = "Öğe kopyalanamadı: ${error.message ?: error.javaClass.simpleName}"
             feedback.error(status)
             return
         }
-        val target = StructuredPaperSelection(selected.kind, id)
-        if (applyCandidate(candidate, target, "Öğe kopyalandı.", selected.kind == StructuredSelectionKind.COMPONENT)) {
-            selection = target
-        }
+        val target = listOf(selected.copy(id = id))
+        if (applyCandidate(candidate, target, "Öğe kopyalandı.")) selection = target
     }
 
     fun deleteSelected() {
-        selection?.let { pendingDeleteSelection = it }
+        val count = selection.size
+        editor.edit(DesignerItems.delete(document, selection))
+        selection = emptyList()
+        status = (if (count == 1) "Öğe silindi." else "$count öğe silindi.") + " Geri Al ile döndürebilirsiniz."
+        feedback.success(status)
+    }
+
+    fun afterHistoryStep(message: String) {
+        selection = selection.filter { DesignerItems.bounds(editor.document, it) != null }
+        status = message
     }
 
     Column(
@@ -494,45 +540,69 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
                     if (status == "Form adı zorunludur.") status = ""
                 },
                 document.formSpec,
-                { document = document.copy(formSpec = document.formSpec.copy(examMode = it)) },
-                { document = document.copy(formSpec = document.formSpec.copy(examPreset = it)) },
-                {
-                    document = DesignerPageGeometry.apply(document, paperSize = it)
-                    selection = null
-                    feedback.info("Kağıt boyutu güncellendi.")
-                },
-                {
-                    document = DesignerPageGeometry.apply(document, orientation = it)
-                    selection = null
-                    feedback.info("Sayfa yönü güncellendi.")
-                }
+                { editor.edit(document.copy(formSpec = document.formSpec.copy(examMode = it))) },
+                { editor.edit(document.copy(formSpec = document.formSpec.copy(examPreset = it))) },
+                { changePage(paperSize = it) },
+                { changePage(orientation = it) }
             )
-            OpticalFormAreaHeader {
-                status = ""
-                showAreaPicker = true
-            }
+            OpticalFormAreaHeader(
+                isEmpty = DesignerItems.all(document).isEmpty(),
+                onAdd = {
+                    status = ""
+                    showAreaPicker = true
+                },
+                onWizard = {
+                    status = ""
+                    showWizard = true
+                },
+                onRearrange = ::rearrange
+            )
             InteractivePaperWorkspace(
                 document = document,
                 selection = selection,
                 onSelectionChange = { selection = it },
-                onDocumentChange = { candidate ->
-                    val selected = selection
-                    if (selected == null) {
-                        document = candidate
-                    } else {
-                        applyCandidate(
-                            candidate = candidate,
-                            target = selected,
-                            successText = "Öğe konumu güncellendi.",
-                            validateCompile = false,
-                            notifySuccess = false
-                        )
-                    }
+                multiSelect = multiSelect,
+                onMultiSelectChange = {
+                    multiSelect = it
+                    if (!it) selection = emptyList()
                 },
-                onDirectDragActiveChange = { workspaceDirectDragActive = it }
+                canUndo = editor.canUndo,
+                canRedo = editor.canRedo,
+                onUndo = {
+                    editor.undo()
+                    afterHistoryStep("Son değişiklik geri alındı.")
+                },
+                onRedo = {
+                    editor.redo()
+                    afterHistoryStep("Değişiklik yinelendi.")
+                },
+                onDocumentChange = { candidate ->
+                    applyCandidate(candidate, selection, "Öğe konumu güncellendi.", notifySuccess = false)
+                },
+                onDirectDragActiveChange = { active ->
+                    workspaceDirectDragActive = active
+                    if (active) editor.beginGesture() else editor.endGesture()
+                }
             )
-            selection?.let {
-                SelectionActions(it, ::editSelected, ::duplicateSelected, ::deleteSelected)
+            if (selection.isNotEmpty()) {
+                SelectionActions(
+                    title = selection.singleOrNull()?.let { DesignerItems.name(document, it) } ?: "${selection.size} öğe seçili",
+                    count = selection.size,
+                    onEdit = ::editSelected,
+                    onDuplicate = ::duplicateSelected,
+                    onDelete = ::deleteSelected,
+                    onAlign = {
+                        applyCandidate(DesignerArrangement.align(document, selection, it), selection, "Hizalandı.", notifySuccess = false)
+                    },
+                    onDistribute = {
+                        applyCandidate(DesignerArrangement.distribute(document, selection, it), selection, "Aralıklar eşitlendi.", notifySuccess = false)
+                    }
+                )
+            }
+            selection.singleOrNull()?.let { selected ->
+                PrecisionGeometryCard(document, selected) { candidate ->
+                    applyCandidate(candidate, listOf(selected), "Öğe konumu güncellendi.", notifySuccess = false)
+                }
             }
             if (status.isNotBlank()) {
                 ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
@@ -544,6 +614,7 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
                     )
                 }
             }
+            DesignerSelfTestCard(document = document, openCvReady = openCvReady)
             DesignerPdfExportCard(
                 document = document.copy(name = formName.trim().ifBlank { document.name }),
                 saved = storedOnce && document == baselineDocument && formName.trim() == baselineName.trim()
@@ -590,59 +661,53 @@ fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpen
             }
         )
     }
-
-    pendingDeleteSelection?.let { selected ->
-        AppConfirmationDialog(
-            title = "Öğe silinsin mi?",
-            message = "Seçili öğe optik formdan kaldırılacak. Bu işlem geri alınamaz.",
-            confirmText = "Sil",
-            destructive = true,
-            onConfirm = {
-                val candidate = when (selected.kind) {
-                    StructuredSelectionKind.COMPONENT -> DesignerDocumentEditor.deleteComponent(document, selected.id)
-                    StructuredSelectionKind.VISUAL -> DesignerDocumentEditor.deleteVisualElement(document, selected.id)
-                }
-                document = candidate
-                selection = null
-                pendingDeleteSelection = null
-                status = "Öğe silindi."
-                feedback.success(status)
-            },
-            onDismiss = { pendingDeleteSelection = null }
-        )
-    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SelectionActions(
-    selection: StructuredPaperSelection,
+    title: String,
+    count: Int,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onAlign: (DesignerAlignment) -> Unit,
+    onDistribute: (DesignerDistribution) -> Unit
 ) {
     ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("Seçili öğe", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        selection.id,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
                 TextButton(
                     onClick = onDelete,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) { Text("Sil") }
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                ProductFilterPill(label = "Düzenle", selected = true, onClick = onEdit)
-                ProductFilterPill(label = "Kopyala", selected = false, onClick = onDuplicate)
+            if (count == 1) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    ProductFilterPill(label = "Düzenle", selected = true, onClick = onEdit)
+                    ProductFilterPill(label = "Kopyala", selected = false, onClick = onDuplicate)
+                }
+            }
+            Text(
+                if (count == 1) "Sayfaya göre hizala" else "Seçilenleri birbirine göre hizala",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DesignerAlignment.entries.forEach { alignment ->
+                    ProductFilterPill(label = alignment.displayName, selected = false, onClick = { onAlign(alignment) })
+                }
+                if (count >= DesignerArrangement.MIN_ITEMS_TO_DISTRIBUTE) {
+                    DesignerDistribution.entries.forEach { direction ->
+                        ProductFilterPill(label = direction.displayName, selected = false, onClick = { onDistribute(direction) })
+                    }
+                }
             }
         }
     }
@@ -782,23 +847,31 @@ private fun <T> DropdownField(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OpticalFormAreaHeader(onAdd: () -> Unit) {
+private fun OpticalFormAreaHeader(
+    isEmpty: Boolean,
+    onAdd: () -> Unit,
+    onWizard: () -> Unit,
+    onRearrange: () -> Unit
+) {
     ProductCompactCard(modifier = Modifier.fillMaxWidth()) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("Tasarım Alanı", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Alan ekleyin, seçin ve taşıyın.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Text("Tasarım Alanı", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (isEmpty) "Dersleri ve soru sayılarını yazın, form kendiliğinden hazırlansın. İsterseniz alanları tek tek de ekleyebilirsiniz."
+                else "Alan ekleyin, seçin ve taşıyın.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                ProductFilterPill(label = "Form Sihirbazı", selected = isEmpty, onClick = onWizard)
+                ProductFilterPill(label = "Alan Ekle", selected = !isEmpty, onClick = onAdd)
+                if (!isEmpty) ProductFilterPill(label = "Yeniden Yerleştir", selected = false, onClick = onRearrange)
             }
-            ProductFilterPill(label = "Alan Ekle", selected = true, onClick = onAdd)
         }
     }
 }
@@ -873,6 +946,10 @@ private fun areaKindSymbol(kind: DesignerAreaKind): String = when (kind) {
     DesignerAreaKind.DESCRIPTION -> "T"
     DesignerAreaKind.IMAGE -> "▧"
 }
+
+internal fun fittingPageHint(page: Pair<DesignerPaperSize, DesignerPageOrientation>?): String =
+    if (page == null) " Soru sayısını azaltın."
+    else " Sığan en küçük sayfa: ${page.first.displayName} ${page.second.displayName.lowercase(TurkishText.LOCALE)}."
 
 /** Says plainly why the version number moved; otherwise a "v2" looks like a mistake. */
 internal fun formSavedMessage(stored: DesignerDocument, previousVersion: Int): String =

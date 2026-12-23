@@ -22,7 +22,8 @@ object DesignerGalleryTestAsset {
         document: DesignerDocument,
         markedChoicesByRow: Map<String, Set<String>> = emptyMap(),
         markedGridChoices: Map<String, Map<String, Set<String>>> = emptyMap(),
-        numericHeaderValues: Map<String, String> = emptyMap()
+        numericHeaderValues: Map<String, String> = emptyMap(),
+        markGray: Int = 0
     ): Bitmap {
         val renderPlan = DesignerPrintRenderer.render(document)
         val template = renderPlan.template
@@ -32,6 +33,7 @@ object DesignerGalleryTestAsset {
         val bitmap = SyntheticOmrRenderer.render(
             template = template,
             markedChoicesByRow = markedChoicesByRow,
+            markGray = markGray,
             markedGridChoices = markedGridChoices
         )
         val canvas = Canvas(bitmap)

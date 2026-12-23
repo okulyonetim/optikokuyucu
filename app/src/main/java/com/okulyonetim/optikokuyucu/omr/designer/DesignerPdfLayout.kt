@@ -88,21 +88,3 @@ fun DesignerFormSpec.pdfProfile(): PdfPageProfile? = when (paperSize) {
     DesignerPaperSize.LETTER -> if (orientation == DesignerPageOrientation.PORTRAIT) PdfPageProfile.LETTER else PdfPageProfile.LETTER_LANDSCAPE
     DesignerPaperSize.CUSTOM -> null
 }
-
-fun StructuredFormConfig.pdfProfile(): PdfPageProfile = when (paperSize) {
-    StructuredPaperSize.A4 -> if (orientation == StructuredOrientation.PORTRAIT) {
-        PdfPageProfile.A4
-    } else {
-        PdfPageProfile.A4_LANDSCAPE
-    }
-    StructuredPaperSize.A5 -> if (orientation == StructuredOrientation.PORTRAIT) {
-        PdfPageProfile.A5
-    } else {
-        PdfPageProfile.A5_LANDSCAPE
-    }
-    StructuredPaperSize.LETTER -> if (orientation == StructuredOrientation.PORTRAIT) {
-        PdfPageProfile.LETTER
-    } else {
-        PdfPageProfile.LETTER_LANDSCAPE
-    }
-}

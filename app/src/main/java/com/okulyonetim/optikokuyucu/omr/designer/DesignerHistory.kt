@@ -85,6 +85,19 @@ class DesignerHistory<T>(
         return currentValue
     }
 
+    /**
+     * Applies the same change to every remembered state without adding an undo step. After saving, the
+     * form may have a new version number; undoing an edit must not bring the old number back.
+     */
+    fun rebase(transform: (T) -> T): T {
+        if (transactionActive) endTransaction()
+        undoStack.indices.forEach { undoStack[it] = transform(undoStack[it]) }
+        redoStack.indices.forEach { redoStack[it] = transform(redoStack[it]) }
+        currentValue = transform(currentValue)
+        transactionBase = currentValue
+        return currentValue
+    }
+
     fun reset(value: T): T {
         undoStack.clear()
         redoStack.clear()

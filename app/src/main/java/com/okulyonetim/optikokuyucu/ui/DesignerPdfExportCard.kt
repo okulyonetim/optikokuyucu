@@ -257,7 +257,7 @@ fun DesignerPdfExportCard(
             Text("PDF Dışa Aktar", style = MaterialTheme.typography.titleSmall)
             Text(
                 if (selectedProfile != null) {
-                    "Seçili kağıt ${selectedProfile.displayName}. Normal PDF gerçek seçili fiziksel sayfa boyutunda üretilir; canonical OMR geometrisi değişmez."
+                    "Seçili kağıt ${selectedProfile.displayName}. PDF gerçek sayfa boyutunda hazırlanır; yazdırırken “gerçek boyut” seçin."
                 } else {
                     "Bu kağıt türü için fiziksel PDF profili tanımlı değil."
                 },
