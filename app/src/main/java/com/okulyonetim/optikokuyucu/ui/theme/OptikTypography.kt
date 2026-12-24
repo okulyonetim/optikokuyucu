@@ -4,11 +4,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.TextUnit
@@ -38,27 +36,30 @@ object OptikTextSize {
 internal class OptikFontFamilies(val text: FontFamily, val display: FontFamily)
 
 /**
- * Mona Sans (SIL OFL). Tek değişken dosyadan iki kesim alınır: metinler normal, başlıklar ve puanlar
- * geniş çizilir. Ağırlık değişken yazı tipinde ayrıca istenmelidir; istenmezse kalın yazı da normal
- * görünür. Yazı tipi yüklenemezse sistem yazı tipine düşer. Basılan formlar Noto Sans kullanır.
+ * Mona Sans'tan (SIL OFL) üretilen iki kesim: metinler normal, başlıklar ve puanlar geniş çizilir.
+ * Her ağırlık ayrı dosyadır. Tek değişken dosyadan ağırlık istemek Android 16'da çalışmıyordu ve bütün
+ * yazılar en ince ağırlıkta görünüyordu. Dosyalar yüklenemezse sistem yazı tipine düşer. Basılan
+ * formlar Noto Sans kullanır.
  */
-@OptIn(ExperimentalTextApi::class)
 @Composable
 internal fun rememberOptikFontFamilies(): OptikFontFamilies {
     val context = LocalContext.current
     return remember(context) {
-        val available = runCatching { ResourcesCompat.getFont(context, R.font.mona_sans) != null }.getOrDefault(false)
+        val available = runCatching { ResourcesCompat.getFont(context, R.font.optik_sans_text_regular) != null }.getOrDefault(false)
         if (!available) return@remember OptikFontFamilies(FontFamily.Default, FontFamily.Default)
-        fun cut(width: Float) = FontFamily(
-            listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { weight ->
-                Font(
-                    resId = R.font.mona_sans,
-                    weight = weight,
-                    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight), FontVariation.width(width))
-                )
-            }
+        OptikFontFamilies(
+            text = FontFamily(
+                Font(R.font.optik_sans_text_regular, FontWeight.Normal),
+                Font(R.font.optik_sans_text_medium, FontWeight.Medium),
+                Font(R.font.optik_sans_text_semibold, FontWeight.SemiBold),
+                Font(R.font.optik_sans_text_bold, FontWeight.Bold)
+            ),
+            display = FontFamily(
+                Font(R.font.optik_sans_display_medium, FontWeight.Medium),
+                Font(R.font.optik_sans_display_semibold, FontWeight.SemiBold),
+                Font(R.font.optik_sans_display_bold, FontWeight.Bold)
+            )
         )
-        OptikFontFamilies(text = cut(100f), display = cut(112f))
     }
 }
 

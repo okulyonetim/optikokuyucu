@@ -14,6 +14,9 @@ import com.okulyonetim.optikokuyucu.school.SchoolOfflineSessionPolicy
 import com.okulyonetim.optikokuyucu.school.SchoolPortalManager
 import com.okulyonetim.optikokuyucu.school.SchoolSyncAccessPolicy
 import com.okulyonetim.optikokuyucu.school.SchoolUserProfile
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -28,6 +31,9 @@ data class SchoolAccountUi(
 )
 
 val LocalSchoolAccount = staticCompositionLocalOf<SchoolAccountUi?> { null }
+
+private fun syncTime(epochMs: Long): String =
+    SimpleDateFormat("d MMMM HH:mm", Locale.forLanguageTag("tr-TR")).format(Date(epochMs))
 
 /**
  * Reuses the Okul Yönetim username/password account. A previously authenticated device may open
@@ -58,13 +64,20 @@ fun SchoolPortalGate(content: @Composable () -> Unit) {
         "${result.importedStudents} öğrenci Okul Yönetim ile eşitlendi"
     }
 
+    /** Why something still waits: the used-up quota is no connection problem and passes by itself. */
+    fun waiting(otherwise: String): String = if (manager.cloudQuotaUsedUp) {
+        "Günlük bulut kotası doldu. Bilgiler telefonda, kota yenilenince gönderilecek"
+    } else {
+        otherwise
+    }
+
     fun describe(result: SchoolExamCloudSyncResult?): String {
         if (result == null) return cloudStatus.ifBlank { "Sınav verileri güncel" }
         return when {
-            result.failures.isNotEmpty() -> "${result.syncedStudentResults} sonuç gönderildi · ${result.failures.size} hata"
+            result.failures.isNotEmpty() -> waiting("${result.syncedStudentResults} sonuç gönderildi, ${result.failures.size} hata var")
             result.skippedWithoutStudentIdentity > 0 ->
-                "${result.syncedStudentResults} sonuç gönderildi · ${result.skippedWithoutStudentIdentity} eşleşmeyen kağıt cihazda kaldı"
-            result.skippedWithoutPermission > 0 -> "${result.syncedStudentResults} sonuç gönderildi · bazı bulut işlemleri için yetki yok"
+                "${result.syncedStudentResults} sonuç gönderildi, ${result.skippedWithoutStudentIdentity} eşleşmeyen kağıt telefonda kaldı"
+            result.skippedWithoutPermission > 0 -> "${result.syncedStudentResults} sonuç gönderildi, bazı bulut işlemleri için yetki yok"
             else -> "${result.syncedStudentResults} öğrenci sonucu Okul Yönetim'e gönderildi"
         }
     }
@@ -93,25 +106,26 @@ fun SchoolPortalGate(content: @Composable () -> Unit) {
         }
 
         if (SchoolSyncAccessPolicy.canSyncDirectory(activeProfile)) {
-            runCatching { syncDirectory() }
-                .onSuccess { directoryStatus = it }
-                .onFailure { directoryStatus = "Çevrimdışı · cihazdaki öğrenci listesi kullanılıyor" }
+            // Reading every student at each start used up the shared daily quota; twice a day is enough.
+            runCatching { withContext(Dispatchers.IO) { manager.syncDirectoryIfDue() } }
+                .onSuccess { directoryStatus = "Son eşitleme ${syncTime(manager.lastDirectorySyncMs())}" }
+                .onFailure { directoryStatus = if (manager.cloudQuotaUsedUp) "Günlük bulut kotası doldu, telefondaki liste kullanılıyor" else "Telefondaki liste kullanılıyor" }
         } else {
             directoryStatus = "Öğretmen hesabında yönetici eşitlemesi kapalı"
         }
 
         if (SchoolSyncAccessPolicy.canSyncTemplates(activeProfile)) {
             runCatching {
-                withContext(Dispatchers.IO) { manager.syncTemplates() }
+                withContext(Dispatchers.IO) { manager.syncTemplatesIfDue() }
             }
         }
         runCatching {
-            withContext(Dispatchers.IO) { manager.refreshExamCatalog() }
+            withContext(Dispatchers.IO) { manager.refreshExamCatalogIfDue() }
         }
         // Only exams that changed since their last upload are sent; the button in Ayarlar sends all.
         runCatching { syncCloud(force = false) }
             .onSuccess { cloudStatus = it }
-            .onFailure { cloudStatus = "Bulut senkronu bekliyor · internet geldiğinde tekrar denenecek" }
+            .onFailure { cloudStatus = waiting("Sonuçlar telefonda, bağlantı kurulunca gönderilecek") }
     }
 
     // Local OMR work remains offline-first. An idle check only compares a counter in memory; disk and
@@ -122,7 +136,7 @@ fun SchoolPortalGate(content: @Composable () -> Unit) {
             delay(10_000)
             runCatching { withContext(Dispatchers.IO) { manager.syncExamsAndResultsIfDue() } }
                 .onSuccess { result -> if (result != null) cloudStatus = describe(result) }
-                .onFailure { cloudStatus = "Bulut senkronu bekliyor · çevrimdışı" }
+                .onFailure { cloudStatus = waiting("Sonuçlar telefonda, bağlantı kurulunca gönderilecek") }
         }
     }
 

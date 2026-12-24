@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.exam.Exam
 import com.okulyonetim.optikokuyucu.exam.ExamStatus
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
-import com.okulyonetim.optikokuyucu.school.ExamCloudDeletion
+import com.okulyonetim.optikokuyucu.school.CloudDeletion
 import com.okulyonetim.optikokuyucu.school.ExamDeletionService
 import com.okulyonetim.optikokuyucu.school.SchoolContentAccess
 import com.okulyonetim.optikokuyucu.school.SchoolExamCatalogStore
@@ -102,7 +102,13 @@ fun ExamListScreen(
         scope.launch { loadLocal() }
     }
 
-    LaunchedEffect(profile?.uid) { loadLocal() }
+    LaunchedEffect(profile?.uid) {
+        loadLocal()
+        if (profile != null) {
+            runCatching { withContext(Dispatchers.IO) { manager.refreshExamCatalogIfDue() } }
+            cloudCatalog = catalogStore.list()
+        }
+    }
 
     fun returnToList() {
         actionExamId = null
@@ -161,10 +167,7 @@ fun ExamListScreen(
                 feedback.success(if (next) "Sınav herkese açıldı." else "Sınav özel yapıldı.")
                 scope.launch {
                     runCatching {
-                        withContext(Dispatchers.IO) {
-                            manager.syncExamsAndResults()
-                            manager.refreshExamCatalog()
-                        }
+                        withContext(Dispatchers.IO) { manager.syncExamsAndResults() }
                     }.onSuccess { refreshLocal() }
                 }
             }.onFailure { feedback.error(it.message ?: "Sınav paylaşımı değiştirilemedi.") }
@@ -199,8 +202,8 @@ fun ExamListScreen(
             loadLocal()
             outcome.onSuccess { cloud ->
                 cloudCatalog = cloudCatalog.filterNot { it.id == item.summary.id }
-                if (cloud == ExamCloudDeletion.QUEUED) {
-                    feedback.warning("Sınav telefondan silindi. Bulut kopyası internet gelince otomatik silinecek.")
+                if (cloud == CloudDeletion.QUEUED) {
+                    feedback.warning("Sınav telefondan silindi. Buluttaki kopyası bağlantı kurulunca kendiliğinden silinecek.")
                 } else {
                     feedback.success("Sınav silindi.")
                 }

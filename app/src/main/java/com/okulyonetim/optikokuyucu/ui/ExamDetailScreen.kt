@@ -67,7 +67,7 @@ import com.okulyonetim.optikokuyucu.omr.designer.pdfProfile
 import com.okulyonetim.optikokuyucu.omr.results.ScanRecord
 import com.okulyonetim.optikokuyucu.omr.scoring.StoredAnswerKey
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSource
-import com.okulyonetim.optikokuyucu.school.ExamCloudDeletion
+import com.okulyonetim.optikokuyucu.school.CloudDeletion
 import com.okulyonetim.optikokuyucu.school.ExamDeletionService
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
@@ -266,7 +266,7 @@ fun ExamDetailScreen(
             }
             deleting = false
             outcome.onSuccess { cloud ->
-                if (cloud == ExamCloudDeletion.QUEUED) {
+                if (cloud == CloudDeletion.QUEUED) {
                     feedback.warning("Sınav telefondan silindi. Bulut kopyası internet gelince otomatik silinecek.")
                 } else {
                     feedback.success("Sınav silindi.")

@@ -1,6 +1,7 @@
 package com.okulyonetim.optikokuyucu.omr.designer
 
-import com.okulyonetim.optikokuyucu.exam.ExamScoringInference
+import com.okulyonetim.optikokuyucu.exam.ExamScoringType
+import com.okulyonetim.optikokuyucu.exam.OfficialTests
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -33,11 +34,21 @@ class DesignerFormWizardTest {
     fun `LGS form is recognised as LGS whatever the lesson order`() {
         val spec = preset("LGS")
         val form = DesignerFormWizard.build(spec.copy(lessons = spec.lessons.reversed()), base)!!
-        val ids = DesignerTemplateCompiler.compile(form).bubbleRows.map { it.id }
 
-        assertTrue(ExamScoringInference.looksLikeLgsQuestionIds(ids))
+        assertEquals(emptyList<String>(), OfficialTests.missingOnForm(ExamScoringType.LGS, form))
         assertEquals(DesignerExamPreset.LGS, form.formSpec.examPreset)
         assertEquals(DesignerExamMode.MULTI_LESSON, form.formSpec.examMode)
+    }
+
+    @Test
+    fun `the full name of the revolution history lesson is not taken for Turkish`() {
+        val spec = preset("LGS")
+        val lessons = spec.lessons.map {
+            if (it.name == "İnkılap Tarihi") it.copy(name = "T.C. İnkılap Tarihi ve Atatürkçülük") else it
+        }
+        val form = DesignerFormWizard.build(spec.copy(lessons = lessons), base)!!
+
+        assertEquals(emptyList<String>(), OfficialTests.missingOnForm(ExamScoringType.LGS, form))
     }
 
     @Test

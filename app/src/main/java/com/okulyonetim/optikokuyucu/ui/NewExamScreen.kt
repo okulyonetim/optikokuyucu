@@ -33,7 +33,9 @@ import com.okulyonetim.optikokuyucu.exam.ExamScoreMode
 import com.okulyonetim.optikokuyucu.exam.ExamScoringConfiguration
 import com.okulyonetim.optikokuyucu.exam.ExamScoringType
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
+import com.okulyonetim.optikokuyucu.exam.OfficialTests
 import com.okulyonetim.optikokuyucu.exam.WrongAnswerPolicy
+import com.okulyonetim.optikokuyucu.omr.designer.DesignerDocument
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerExamMode
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerExamPreset
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerStarterTemplates
@@ -286,6 +288,10 @@ fun NewExamScreen(
     val officialMebScoring = isOfficialMebType(scoringType)
     val customLessonOptions = remember(selectedTemplate.selection) {
         loadScoringLessonOptions(appContext, selectedTemplate.selection)
+    }
+    // After the first sheet the form is fixed, so a missing test has to be seen here.
+    val missingTests = remember(selectedTemplate.selection, scoringType) {
+        loadDesignerForm(appContext, selectedTemplate.selection)?.let { OfficialTests.missingOnForm(scoringType, it) }.orEmpty()
     }
     val allowedScoringTypes = if (singleSubjectExam) {
         listOf(ExamScoringType.SINGLE_SUBJECT, ExamScoringType.NORMAL, ExamScoringType.CUSTOM)
@@ -579,6 +585,13 @@ fun NewExamScreen(
 
                 if (officialMebScoring) {
                     ProductNotice("MEB 2026 kuralı uygulanır: 3 yanlış 1 doğruyu götürür, puan ders katsayılarıyla 100–500 arasında hesaplanır.")
+                    if (missingTests.isNotEmpty()) {
+                        ProductNotice(
+                            "Formda bu dersler bulunamadı: ${missingTests.joinToString(", ")}. Puan hesaplanmaz, yalnız netler görünür. " +
+                                if (templateLocked) "Başka bir puanlama türü seçebilirsin." else "Formdaki ders adlarını düzelt veya başka bir puanlama türü seç.",
+                            tone = ProductBadgeTone.ORANGE
+                        )
+                    }
                 } else {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         ProductSelectField("Sonuç gösterimi", scoreModeLabel(scoreMode)) { scoreModeMenuOpen = true }
@@ -812,16 +825,19 @@ private fun loadExamTemplateOptions(
     ) + available
 }
 
+private fun loadDesignerForm(context: android.content.Context, selection: ActiveTemplateSelection): DesignerDocument? {
+    if (selection.source != ActiveTemplateSource.DESIGNER_DOCUMENT) return null
+    return FileDesignerDocumentRepository(context).load(selection.templateId, selection.templateVersion)
+        ?: DesignerStarterTemplates.all().firstOrNull {
+            it.id == selection.templateId && it.version == selection.templateVersion
+        }
+}
+
 private fun loadScoringLessonOptions(
     context: android.content.Context,
     selection: ActiveTemplateSelection
 ): List<ScoringLessonOption> {
-    if (selection.source != ActiveTemplateSource.DESIGNER_DOCUMENT) return emptyList()
-    val document = FileDesignerDocumentRepository(context).load(selection.templateId, selection.templateVersion)
-        ?: DesignerStarterTemplates.all().firstOrNull {
-            it.id == selection.templateId && it.version == selection.templateVersion
-        }
-        ?: return emptyList()
+    val document = loadDesignerForm(context, selection) ?: return emptyList()
     val options = linkedMapOf<String, ScoringLessonOption>()
     document.components.filterIsInstance<QuestionGroupComponent>().forEach { component ->
         val id = component.questionIdPrefix.trim().ifBlank { "genel" }

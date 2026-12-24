@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import com.okulyonetim.optikokuyucu.omr.diagnostics.OmrSelfTestResult
+import com.okulyonetim.optikokuyucu.school.SchoolPortalManager
 import com.okulyonetim.optikokuyucu.settings.AppSettingsRepository
 import com.okulyonetim.optikokuyucu.settings.AppThemeMode
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
@@ -74,6 +75,11 @@ fun OmrRootScreen(
     var reportReturnDestination by rememberSaveable { mutableStateOf(RootDestination.HOME) }
     var ocrReturnDestination by rememberSaveable { mutableStateOf(RootDestination.TOOLS) }
     var refreshGeneration by rememberSaveable { mutableStateOf(0) }
+    val portalContext = LocalContext.current.applicationContext
+    val refreshPage: () -> Unit = {
+        SchoolPortalManager.get(portalContext).expireLists()
+        refreshGeneration++
+    }
 
     fun openForms(returnTo: RootDestination) {
         formsReturnDestination = returnTo
@@ -146,7 +152,7 @@ fun OmrRootScreen(
                 ) {
                     AppPullToRefresh(
                         enabled = destination.supportsPullRefresh(),
-                        onRefresh = { refreshGeneration++ }
+                        onRefresh = refreshPage
                     ) {
                         key(destination, refreshGeneration) {
                             when (destination) {
@@ -208,7 +214,7 @@ fun OmrRootScreen(
             Box(modifier = Modifier.fillMaxSize().then(destination.bottomInsets())) {
                 AppPullToRefresh(
                     enabled = destination.supportsPullRefresh(),
-                    onRefresh = { refreshGeneration++ }
+                    onRefresh = refreshPage
                 ) {
                     key(destination, refreshGeneration) {
                         when (destination) {

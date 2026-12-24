@@ -75,7 +75,7 @@ fun ProductHomeScreen(
         // Local exams first: they must not wait for the network.
         localExams = withContext(Dispatchers.IO) { repository.list() }
         if (profile != null) {
-            runCatching { withContext(Dispatchers.IO) { manager.refreshExamCatalog() } }
+            runCatching { withContext(Dispatchers.IO) { manager.refreshExamCatalogIfDue() } }
         }
         cloudCatalog = catalogStore.list()
     }

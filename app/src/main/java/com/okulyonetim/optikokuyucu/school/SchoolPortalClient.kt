@@ -162,6 +162,8 @@ class SchoolSessionStore internal constructor(
     }
 }
 
+private const val FIRESTORE_HOST = "https://firestore.googleapis.com"
+
 /**
  * Small REST client that deliberately reuses the existing Okul Yönetim Firebase project without
  * requiring a second Firebase project or a second account system. Firebase Security Rules still
@@ -172,6 +174,8 @@ class SchoolPortalClient(
 ) {
     @Volatile
     private var session: SchoolPortalSession? = store.load()
+
+    private val quotaPause = CloudQuotaPause()
 
     fun cachedSession(): SchoolPortalSession? = session
 
@@ -363,7 +367,7 @@ class SchoolPortalClient(
     }
 
     private fun firestoreBase(collection: String): String =
-        "https://firestore.googleapis.com/v1/projects/${SchoolPortalConfig.PROJECT_ID}" +
+        "$FIRESTORE_HOST/v1/projects/${SchoolPortalConfig.PROJECT_ID}" +
             "/databases/(default)/documents/$collection"
 
     /**
@@ -377,11 +381,18 @@ class SchoolPortalClient(
         token: String? = null,
         contentType: String = "application/json; charset=utf-8"
     ): String {
+        val firestore = url.startsWith(FIRESTORE_HOST)
+        if (firestore && quotaPause.isActive(System.currentTimeMillis())) throw quotaExceeded()
         var attempt = 1
         while (true) {
             try {
                 return requestOnce(method, url, body, token, contentType)
             } catch (error: SchoolPortalHttpException) {
+                if (firestore && error.quotaExceeded) {
+                    // The daily quota does not come back within seconds; repeating only delays the user.
+                    quotaPause.start(System.currentTimeMillis())
+                    throw error
+                }
                 if (!PortalRetryPolicy.shouldRetryHttp(method, error.statusCode, attempt)) throw error
             } catch (error: IOException) {
                 if (!PortalRetryPolicy.shouldRetryNetwork(attempt)) throw error
@@ -421,6 +432,7 @@ class SchoolPortalClient(
                     root.optJSONObject("error")?.optString("message")
                         ?: root.optString("error_description")
                 }.getOrNull().orEmpty()
+                if (code == 429 && message.contains("quota", ignoreCase = true)) throw quotaExceeded()
                 throw SchoolPortalHttpException(code, friendlyError(message.ifBlank { text }))
             }
             return text
@@ -428,6 +440,18 @@ class SchoolPortalClient(
             connection.disconnect()
         }
     }
+
+    /** True while the daily Firestore quota is used up; requests then fail without touching the network. */
+    val quotaUsedUp: Boolean get() = quotaPause.isActive(System.currentTimeMillis())
+
+    /** The user asked for something: try the server again instead of trusting the last answer. */
+    fun retryAfterQuota() = quotaPause.clear()
+
+    private fun quotaExceeded() = SchoolPortalHttpException(
+        statusCode = 429,
+        message = "Okul Yönetim'in günlük bulut kotası doldu.",
+        quotaExceeded = true
+    )
 
     private fun friendlyError(raw: String): String = when {
         raw.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) -> "Kullanıcı adı veya şifre hatalı."
@@ -438,6 +462,22 @@ class SchoolPortalClient(
         raw.contains("PERMISSION_DENIED", ignoreCase = true) -> "Bu işlem için Okul Yönetim yetkiniz yok."
         else -> raw.ifBlank { "Okul Yönetim sunucusuna bağlanılamadı." }
     }
+}
+
+/** Pause after "quota exceeded", so background work does not ask a server that must refuse. */
+class CloudQuotaPause(private val durationMs: Long = 10 * 60_000L) {
+    @Volatile
+    private var untilMs = 0L
+
+    fun start(nowMs: Long) {
+        untilMs = nowMs + durationMs
+    }
+
+    fun clear() {
+        untilMs = 0L
+    }
+
+    fun isActive(nowMs: Long): Boolean = nowMs < untilMs
 }
 
 /** Yeniden deneme kuralları; ağ gerektirmediği için JVM testlerinde doğrulanır. */
@@ -458,7 +498,8 @@ object PortalRetryPolicy {
 
 class SchoolPortalHttpException(
     val statusCode: Int,
-    override val message: String
+    override val message: String,
+    val quotaExceeded: Boolean = false
 ) : IllegalStateException(message)
 
 private fun FirestoreDocument.string(key: String): String = fields[key]?.toString().orEmpty()

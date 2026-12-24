@@ -1,8 +1,5 @@
 package com.okulyonetim.optikokuyucu.exam
 
-import com.okulyonetim.optikokuyucu.omr.scoring.QuestionEvaluation
-import com.okulyonetim.optikokuyucu.omr.scoring.QuestionEvaluationState
-import java.util.Locale
 
 /**
  * Deterministic LGS estimate that does not depend on the local cohort size.
@@ -14,12 +11,22 @@ import java.util.Locale
  * presented as the official MEB result.
  */
 object LgsReferenceScoreEstimator {
-    fun calculate(papers: List<ExamPaperScoreInput>): Map<String, ExamPaperCalculatedScore> =
-        papers.associate { input -> input.paperId to calculate(input) }
+    fun calculate(
+        papers: List<ExamPaperScoreInput>,
+        lessonNames: ExamLessonNames = ExamLessonNames.Default
+    ): Map<String, ExamPaperCalculatedScore> {
+        val testOfArea = OfficialTests.assign(ExamScoreEngine.answerAreas(papers), OfficialTests.LGS, lessonNames)
+        val missing = OfficialTests.missing(OfficialTests.LGS, testOfArea)
+        if (missing.isNotEmpty()) {
+            val names = RULES.filter { it.lessonId in missing }.map { it.displayName }
+            return papers.associate { it.paperId to ExamScoreEngine.withoutOfficialScore(it, "Tahmini LGS puanı", names) }
+        }
+        return papers.associate { input -> input.paperId to calculate(input, testOfArea) }
+    }
 
-    private fun calculate(input: ExamPaperScoreInput): ExamPaperCalculatedScore {
+    private fun calculate(input: ExamPaperScoreInput, testOfArea: Map<String, String>): ExamPaperCalculatedScore {
         val evaluationsByLesson = input.score.evaluations.groupBy { evaluation ->
-            canonicalLessonId(questionLessonPrefix(evaluation.questionId))
+            testOfArea[questionLessonPrefix(evaluation.questionId)]
         }
         val lessons = linkedMapOf<String, ExamLessonScore>()
         val missing = mutableListOf<String>()
@@ -30,7 +37,13 @@ object LgsReferenceScoreEstimator {
                 missing += rule.displayName
                 continue
             }
-            lessons[rule.lessonId] = lessonScore(rule, evaluations)
+            lessons[rule.lessonId] = ExamScoreEngine.lessonScore(
+                lessonId = rule.lessonId,
+                evaluations = evaluations,
+                wrongDivisor = ExamScoreEngine.OFFICIAL_WRONG_DIVISOR,
+                doubleMarkIsWrong = true,
+                weight = rule.officialWeight
+            )
         }
 
         val orderedLessons = RULES.mapNotNull { lessons[it.lessonId] }
@@ -65,29 +78,6 @@ object LgsReferenceScoreEstimator {
         )
     }
 
-    private fun lessonScore(rule: ReferenceRule, evaluations: List<QuestionEvaluation>): ExamLessonScore {
-        val correct = evaluations.count { it.state == QuestionEvaluationState.CORRECT }
-        val wrong = evaluations.count { it.state == QuestionEvaluationState.WRONG }
-        val blank = evaluations.count { it.state == QuestionEvaluationState.BLANK }
-        val doubleMark = evaluations.count { it.state == QuestionEvaluationState.DOUBLE_MARK }
-        val suspicious = evaluations.count { it.state == QuestionEvaluationState.SUSPICIOUS }
-        val noKey = evaluations.count { it.state == QuestionEvaluationState.NO_KEY }
-        val penaltyWrong = wrong + doubleMark
-        val net = correct - penaltyWrong / 3.0
-
-        return ExamLessonScore(
-            lessonId = rule.lessonId,
-            correct = correct,
-            wrong = wrong,
-            blank = blank,
-            doubleMark = doubleMark,
-            suspicious = suspicious,
-            noKey = noKey,
-            net = net,
-            weight = rule.officialWeight
-        )
-    }
-
     private fun unavailable(
         paperId: String,
         lessons: List<ExamLessonScore>,
@@ -101,45 +91,6 @@ object LgsReferenceScoreEstimator {
         lessons = lessons,
         note = reason
     )
-
-    private fun canonicalLessonId(raw: String?): String? {
-        if (raw.isNullOrBlank()) return null
-        val normalized = raw
-            .lowercase(Locale.ROOT)
-            .replace('ı', 'i')
-            .replace('ğ', 'g')
-            .replace('ü', 'u')
-            .replace('ş', 's')
-            .replace('ö', 'o')
-            .replace('ç', 'c')
-            .filter { it.isLetterOrDigit() }
-
-        val structuredIndex = Regex("^answers?(\\d+)$")
-            .matchEntire(normalized)
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.toIntOrNull()
-        val structuredLesson = when (structuredIndex) {
-            1 -> "turkce"
-            2 -> "inkilap"
-            3 -> "din"
-            4 -> "yabanci"
-            5 -> "matematik"
-            6 -> "fen"
-            else -> null
-        }
-        if (structuredLesson != null) return structuredLesson
-
-        return when {
-            "turk" in normalized -> "turkce"
-            normalized == "mat" || "matematik" in normalized -> "matematik"
-            normalized == "fen" || "fenbil" in normalized -> "fen"
-            "inkilap" in normalized || "ataturk" in normalized -> "inkilap"
-            normalized == "din" || "dinkultur" in normalized -> "din"
-            "yabanci" in normalized || "ingiliz" in normalized || "foreign" in normalized -> "yabanci"
-            else -> null
-        }
-    }
 
     private data class ReferenceRule(
         val lessonId: String,

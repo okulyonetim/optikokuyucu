@@ -5,6 +5,7 @@ import com.okulyonetim.optikokuyucu.exam.Exam
 import com.okulyonetim.optikokuyucu.exam.ExamCodec
 import com.okulyonetim.optikokuyucu.exam.ExamLessonNames
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
+import com.okulyonetim.optikokuyucu.exam.OfficialTests
 import com.okulyonetim.optikokuyucu.omr.results.FileScanRecordRepository
 import com.okulyonetim.optikokuyucu.omr.scoring.AnswerKeyCodec
 import com.okulyonetim.optikokuyucu.omr.scoring.FileAnswerKeyRepository
@@ -21,6 +22,9 @@ import org.json.JSONObject
  * their ids (part of the exam) and the teacher's corrections can change a result.
  */
 object SchoolCloudFingerprint {
+    /** Raise when LGS/İOKBS scores change for unchanged data; 2 = lessons are matched by their names. */
+    private const val OFFICIAL_TESTS_RULE = 2
+
     fun ofExam(
         exam: Exam,
         keys: List<StoredAnswerKey>,
@@ -36,6 +40,10 @@ object SchoolCloudFingerprint {
             digest.update("$recordId|${answers.toSortedMap()}".toByteArray(Charsets.UTF_8))
         }
         digest.update(lessonNames.toString().toByteArray(Charsets.UTF_8))
+        // Exams with official weights only: their uploaded scores must follow a change of the rule.
+        if (lessonNames.hasLgsLayout || OfficialTests.of(exam.scoringConfiguration.type) != null) {
+            digest.update("official-tests-$OFFICIAL_TESTS_RULE".toByteArray(Charsets.UTF_8))
+        }
         return digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
     }
 }

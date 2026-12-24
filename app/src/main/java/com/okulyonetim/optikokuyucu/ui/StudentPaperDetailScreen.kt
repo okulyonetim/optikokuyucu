@@ -400,7 +400,7 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
     }
 
     val marks = record.answers.map { bubbleMark(it, evaluations[it.questionId]) }
-    val marksByLesson = record.answers.groupBy({ questionLessonPrefix(it.questionId) }, { bubbleMark(it, evaluations[it.questionId]) })
+    val marksByLesson = record.answers.groupBy({ calculatedReport.lessonIdOf(it.questionId) }, { bubbleMark(it, evaluations[it.questionId]) })
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

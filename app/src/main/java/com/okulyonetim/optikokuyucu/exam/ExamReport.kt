@@ -49,8 +49,15 @@ data class ExamReport(
     val generatedAtEpochMs: Long,
     val rows: List<ExamReportRow>,
     val scoringType: ExamScoringType = ExamScoringType.NORMAL,
-    val lessonNames: ExamLessonNames = ExamLessonNames.Default
+    val lessonNames: ExamLessonNames = ExamLessonNames.Default,
+    private val testOfArea: Map<String, String> = emptyMap()
 ) {
+    /** The lesson of [ExamReportRow.lessons] that a question belongs to. */
+    fun lessonIdOf(questionId: String): String {
+        val area = questionLessonPrefix(questionId) ?: return GENERAL_LESSON_ID
+        return testOfArea[area] ?: area
+    }
+
     fun lessonName(lessonId: String): String = lessonNames.nameOf(lessonId)
 
     val paperCount: Int get() = rows.size
@@ -81,7 +88,7 @@ object ExamReportBuilder {
         lessonNames: ExamLessonNames = ExamLessonNames.Default
     ): ExamReport {
         val recordsById = records.associateBy { it.id }
-        val effectiveExam = ExamScoringInference.resolve(exam, records)
+        val effectiveExam = ExamScoringInference.resolve(exam, records, lessonNames)
         val scoringPolicy = ExamScoringPolicyResolver.resolve(effectiveExam)
 
         val drafts = exam.papers.mapIndexed { index, link ->
@@ -129,13 +136,18 @@ object ExamReportBuilder {
             draft.score?.let { score -> ExamPaperScoreInput(draft.scanRecordId, score) }
         }
         val calculatedScores = if (effectiveExam.scoringConfiguration.type == ExamScoringType.LGS) {
-            LgsReferenceScoreEstimator.calculate(scoreInputs)
+            LgsReferenceScoreEstimator.calculate(scoreInputs, lessonNames)
         } else {
             ExamScoreEngine.calculate(
                 exam = effectiveExam,
-                papers = scoreInputs
+                papers = scoreInputs,
+                lessonNames = lessonNames
             )
         }
+        val testOfArea = OfficialTests.of(effectiveExam.scoringConfiguration.type)?.let { tests ->
+            OfficialTests.assign(ExamScoreEngine.answerAreas(scoreInputs), tests, lessonNames)
+                .takeIf { OfficialTests.missing(tests, it).isEmpty() }
+        }.orEmpty()
 
         val baseRows = drafts.map { draft ->
             val score = draft.score
@@ -185,7 +197,8 @@ object ExamReportBuilder {
             generatedAtEpochMs = generatedAtEpochMs,
             rows = rows,
             scoringType = effectiveExam.scoringConfiguration.type,
-            lessonNames = lessonNames
+            lessonNames = lessonNames.forTests(testOfArea),
+            testOfArea = testOfArea
         )
     }
 

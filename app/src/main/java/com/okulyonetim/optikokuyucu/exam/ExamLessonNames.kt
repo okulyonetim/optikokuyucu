@@ -26,6 +26,23 @@ data class ExamLessonNames(
         return if (number != null && !lgsLayout) "Ders $number" else examLessonDisplayName(lessonId)
     }
 
+    /** What the teacher typed on the form for this area; null for unnamed areas and unknown forms. */
+    internal fun typedName(areaId: String): String? = labels[areaId]
+
+    /**
+     * Names for a report whose lessons are official tests. A test that the form calls differently
+     * ("Sosyal Bilgiler" in place of İnkılap) keeps the name the teacher knows.
+     */
+    internal fun forTests(testOfArea: Map<String, String>): ExamLessonNames {
+        val renamed = testOfArea.entries.mapNotNull { (area, test) ->
+            typedName(area)?.takeIf { name -> OfficialTests.testNamed(name).let { it != null && it != test } }?.let { test to it }
+        }
+        return if (renamed.isEmpty()) this else copy(labels = labels + renamed)
+    }
+
+    /** An exam on such a form gets an LGS score even when it is stored as a normal exam. */
+    internal val hasLgsLayout: Boolean get() = lgsLayout
+
     companion object {
         /** Used where the form is unknown; keeps the readable names of built-in lesson ids. */
         val Default = ExamLessonNames()
@@ -33,10 +50,12 @@ data class ExamLessonNames(
         private val GENERATED_AREA_ID = Regex("^answers?[-_ ]?(\\d+)(?:-copy\\d+)?$", RegexOption.IGNORE_CASE)
         private val GENERIC_LABEL = Regex("^(ders|cevaplar|sorular|genel)?\\s*\\d*$")
 
-        fun from(exam: Exam, document: DesignerDocument?): ExamLessonNames {
+        fun from(exam: Exam, document: DesignerDocument?): ExamLessonNames = from(exam.subjectName, document)
+
+        fun from(subjectName: String, document: DesignerDocument?): ExamLessonNames {
             val groups = document?.components.orEmpty().filterIsInstance<QuestionGroupComponent>()
             val lessonIds = groups.map(::lessonIdOf).distinct()
-            val subject = exam.subjectName.trim()
+            val subject = subjectName.trim()
             val labels = LinkedHashMap<String, String>()
             groups.forEach { group ->
                 val label = group.label.trim()
@@ -52,7 +71,7 @@ data class ExamLessonNames(
             }
             return ExamLessonNames(
                 labels = labels,
-                lgsLayout = ExamScoringInference.looksLikeLgsQuestionIds(questionIds)
+                lgsLayout = OfficialTests.isLgsForm(questionIds, Default)
             )
         }
 

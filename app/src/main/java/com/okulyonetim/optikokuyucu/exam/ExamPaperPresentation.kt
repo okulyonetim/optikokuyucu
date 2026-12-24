@@ -4,7 +4,6 @@ import com.okulyonetim.optikokuyucu.omr.scoring.ExamScore
 import com.okulyonetim.optikokuyucu.omr.scoring.QuestionEvaluation
 import com.okulyonetim.optikokuyucu.omr.scoring.QuestionEvaluationState
 import com.okulyonetim.optikokuyucu.omr.scoring.ScoringPolicy
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -167,10 +166,11 @@ data class ExamPaperCalculatedScore(
 object ExamScoreEngine {
     fun calculate(
         exam: Exam,
-        papers: List<ExamPaperScoreInput>
+        papers: List<ExamPaperScoreInput>,
+        lessonNames: ExamLessonNames = ExamLessonNames.Default
     ): Map<String, ExamPaperCalculatedScore> = when (exam.scoringConfiguration.type) {
-        ExamScoringType.LGS -> calculateMebCohort(exam, papers, LGS_RULES)
-        ExamScoringType.IOKBS -> calculateMebCohort(exam, papers, IOKBS_RULES)
+        ExamScoringType.LGS -> calculateMebCohort(exam, papers, LGS_RULES, OfficialTests.LGS, lessonNames)
+        ExamScoringType.IOKBS -> calculateMebCohort(exam, papers, IOKBS_RULES, OfficialTests.IOKBS, lessonNames)
         ExamScoringType.NORMAL,
         ExamScoringType.SINGLE_SUBJECT,
         ExamScoringType.CUSTOM -> papers.associate { input ->
@@ -250,12 +250,21 @@ object ExamScoreEngine {
     private fun calculateMebCohort(
         exam: Exam,
         papers: List<ExamPaperScoreInput>,
-        rules: List<MebLessonRule>
+        rules: List<MebLessonRule>,
+        tests: List<String>,
+        lessonNames: ExamLessonNames
     ): Map<String, ExamPaperCalculatedScore> {
         if (papers.isEmpty()) return emptyMap()
 
+        val testOfArea = OfficialTests.assign(answerAreas(papers), tests, lessonNames)
+        val missing = OfficialTests.missing(tests, testOfArea)
+        if (missing.isNotEmpty()) {
+            val names = rules.filter { it.lessonId in missing }.map { it.displayName }
+            return papers.associate { it.paperId to withoutOfficialScore(it, "MEB puanı", names) }
+        }
+
         val prepared = papers.associate { input ->
-            input.paperId to prepareMebPaper(input, rules)
+            input.paperId to prepareMebPaper(input, rules, testOfArea)
         }
         val eligible = prepared.values.filter { it.unavailableReason == null }
         if (eligible.size < 2) {
@@ -339,10 +348,11 @@ object ExamScoreEngine {
 
     private fun prepareMebPaper(
         input: ExamPaperScoreInput,
-        rules: List<MebLessonRule>
+        rules: List<MebLessonRule>,
+        testOfArea: Map<String, String>
     ): PreparedMebPaper {
         val evaluationsByLesson = input.score.evaluations.groupBy { evaluation ->
-            canonicalMebLessonId(questionLessonPrefix(evaluation.questionId))
+            testOfArea[questionLessonPrefix(evaluation.questionId)]
         }
         val lessons = linkedMapOf<String, ExamLessonScore>()
         val missing = mutableListOf<String>()
@@ -355,7 +365,7 @@ object ExamScoreEngine {
             lessons[rule.lessonId] = lessonScore(
                 lessonId = rule.lessonId,
                 evaluations = evaluations,
-                wrongDivisor = 3.0,
+                wrongDivisor = OFFICIAL_WRONG_DIVISOR,
                 doubleMarkIsWrong = true,
                 weight = rule.weight
             )
@@ -373,6 +383,38 @@ object ExamScoreEngine {
         )
     }
 
+    /** The answer areas that occur in the scored papers, in form order. */
+    internal fun answerAreas(papers: List<ExamPaperScoreInput>): List<String> = papers.asSequence()
+        .flatMap { it.score.evaluations.asSequence() }
+        .mapNotNull { questionLessonPrefix(it.questionId) }
+        .distinct()
+        .toList()
+
+    /**
+     * The form lacks an official test, so there is no score. The nets are still right: every area is
+     * reported under its own name instead of only the areas that happened to be recognised.
+     */
+    internal fun withoutOfficialScore(
+        input: ExamPaperScoreInput,
+        scoreName: String,
+        missingTests: List<String>
+    ): ExamPaperCalculatedScore {
+        val lessons = input.score.evaluations
+            .groupBy { questionLessonPrefix(it.questionId) ?: GENERAL_LESSON_ID }
+            .map { (area, evaluations) ->
+                lessonScore(area, evaluations, wrongDivisor = OFFICIAL_WRONG_DIVISOR, doubleMarkIsWrong = true, weight = 1.0)
+            }
+        return ExamPaperCalculatedScore(
+            paperId = input.paperId,
+            net = lessons.sumOf { it.net },
+            calculatedScore = null,
+            maximumScore = 500.0,
+            scope = ExamCalculatedScoreScope.UNAVAILABLE,
+            lessons = lessons,
+            note = "$scoreName için formda eksik test bölümü: ${missingTests.joinToString(", ")}."
+        )
+    }
+
     private fun unavailableMebScore(
         paper: PreparedMebPaper,
         reason: String
@@ -386,7 +428,7 @@ object ExamScoreEngine {
         note = reason
     )
 
-    private fun lessonScore(
+    internal fun lessonScore(
         lessonId: String,
         evaluations: List<QuestionEvaluation>,
         wrongDivisor: Double?,
@@ -456,46 +498,8 @@ object ExamScoreEngine {
         MebLessonRule("sosyal", "Sosyal Bilgiler/Sosyal Bilimler", 3.0)
     )
 
+    internal const val OFFICIAL_WRONG_DIVISOR = 3.0
     private const val EPSILON = 1e-9
-}
-
-private fun canonicalMebLessonId(raw: String?): String? {
-    if (raw.isNullOrBlank()) return null
-    val normalized = raw
-        .lowercase(Locale.ROOT)
-        .replace('ı', 'i')
-        .replace('ğ', 'g')
-        .replace('ü', 'u')
-        .replace('ş', 's')
-        .replace('ö', 'o')
-        .replace('ç', 'c')
-        .filter { it.isLetterOrDigit() }
-    val structuredIndex = Regex("^answers?(\\d+)$")
-        .matchEntire(normalized)
-        ?.groupValues
-        ?.getOrNull(1)
-        ?.toIntOrNull()
-    val structuredLesson = when (structuredIndex) {
-        1 -> "turkce"
-        2 -> "inkilap"
-        3 -> "din"
-        4 -> "yabanci"
-        5 -> "matematik"
-        6 -> "fen"
-        else -> null
-    }
-    if (structuredLesson != null) return structuredLesson
-
-    return when {
-        "turk" in normalized -> "turkce"
-        normalized == "mat" || "matematik" in normalized -> "matematik"
-        normalized == "fen" || "fenbil" in normalized -> "fen"
-        "inkilap" in normalized || "ataturk" in normalized -> "inkilap"
-        normalized == "din" || "dinkultur" in normalized -> "din"
-        "yabanci" in normalized || "ingiliz" in normalized || "foreign" in normalized -> "yabanci"
-        "sosyal" in normalized -> "sosyal"
-        else -> normalized
-    }
 }
 
 fun questionLessonPrefix(questionId: String): String? =

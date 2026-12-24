@@ -196,6 +196,13 @@ class SchoolExamCatalogStore(context: Context) {
         }
     }
 
+    /** Known changes are entered here instead of reading every exam from the cloud again. */
+    @Synchronized
+    fun put(item: SchoolExamSummary) = replace(list().filterNot { it.id == item.id } + item)
+
+    @Synchronized
+    fun remove(examId: String) = replace(list().filterNot { it.id == examId })
+
     fun list(): List<SchoolExamSummary> {
         val raw = prefs.getString(KEY_ITEMS, "").orEmpty()
         if (raw.isBlank()) return emptyList()

@@ -15,6 +15,27 @@ data class SchoolTemplateSyncResult(
     val failures: List<String>
 )
 
+internal enum class FormSyncAction { KEEP, UPLOAD, DOWNLOAD }
+
+/** Which copy of an own form is newer; the hashes are of the form content. */
+internal object FormSyncPolicy {
+    fun decide(
+        local: String,
+        lastSynced: String?,
+        inCloud: Boolean,
+        remote: String?,
+        deletedInCloud: Boolean
+    ): FormSyncAction = when {
+        !inCloud -> FormSyncAction.UPLOAD
+        local == remote -> FormSyncAction.KEEP
+        // Deleted on another phone and not edited here since: sending it would bring it back everywhere.
+        deletedInCloud -> if (local == lastSynced) FormSyncAction.KEEP else FormSyncAction.UPLOAD
+        // Unchanged here since the last sync, so the cloud copy was edited on another phone.
+        remote != null && local == lastSynced -> FormSyncAction.DOWNLOAD
+        else -> FormSyncAction.UPLOAD
+    }
+}
+
 class SchoolTemplateCloudSyncService(
     context: Context,
     private val client: SchoolPortalClient
@@ -22,13 +43,29 @@ class SchoolTemplateCloudSyncService(
     private val appContext = context.applicationContext
     private val repository = FileDesignerDocumentRepository(appContext)
     private val ownershipStore = SchoolFormOwnershipStore(appContext)
+    private val syncedContent = appContext.getSharedPreferences("school-form-sync", Context.MODE_PRIVATE)
 
-    fun sync(): SchoolTemplateSyncResult {
+    /**
+     * Reads the shared forms once and then writes only the forms that really changed. Every form used to
+     * be sent again at each start. [deletedHere] is asked just before a form is stored: it may have been
+     * deleted on this phone while the list was on its way.
+     */
+    fun sync(deletedHere: (cloudId: String) -> Boolean = { false }): SchoolTemplateSyncResult {
         val profile = requireNotNull(client.cachedSession()).profile
         val failures = mutableListOf<String>()
         var uploaded = 0
         var downloaded = 0
         var skipped = 0
+
+        val remote = client.listDocuments(OPTIK_TEMPLATES)
+        val remoteById = remote.associateBy { it.id }
+        val remoteForms = remote.associate { cloud ->
+            cloud.id to runCatching {
+                DesignerDocumentCodec.decode(Base64.getDecoder().decode(cloud.text("icerikBase64")))
+            }.getOrNull()
+        }
+        // Own forms whose copy on this phone is kept as it is.
+        val settled = mutableSetOf<String>()
 
         repository.list().forEach { document ->
             var ownership = ownershipStore.ownership(document)
@@ -39,36 +76,42 @@ class SchoolTemplateCloudSyncService(
                 skipped += 1
                 return@forEach
             }
+            val cloudId = ownership.cloudDocumentId.ifBlank {
+                SchoolSharedDocumentId.forForm(profile.uid, document.id, document.version)
+            }
+            val cloud = remoteById[cloudId]
+            val local = contentHash(document)
+            val action = FormSyncPolicy.decide(
+                local = local,
+                lastSynced = syncedContent.getString(cloudId, null),
+                inCloud = cloud != null,
+                remote = remoteForms[cloudId]?.let(::contentHash),
+                deletedInCloud = cloud?.isDeleted == true
+            )
+            if (action == FormSyncAction.DOWNLOAD) return@forEach
+            settled += cloudId
+            // The cloud knows whether another phone shared the form in the meantime.
+            val current = ownership.copy(
+                cloudDocumentId = cloudId,
+                isPublic = cloud?.takeUnless { it.isDeleted }?.isShared ?: ownership.isPublic
+            )
             runCatching {
-                val cloudId = ownership.cloudDocumentId.ifBlank {
-                    SchoolSharedDocumentId.forForm(profile.uid, document.id, document.version)
+                if (action == FormSyncAction.UPLOAD) {
+                    client.upsertDocument(OPTIK_TEMPLATES, cloudId, templatePayload(document, current))
+                    uploaded += 1
                 }
-                client.upsertDocument(
-                    OPTIK_TEMPLATES,
-                    cloudId,
-                    templatePayload(document, ownership.copy(cloudDocumentId = cloudId))
-                )
-                ownershipStore.put(document, ownership.copy(cloudDocumentId = cloudId))
-            }.onSuccess {
-                uploaded += 1
+                if (current != ownership) ownershipStore.put(document, current)
+                rememberSynced(cloudId, local)
             }.onFailure { error ->
                 failures += "${document.name}: ${error.message ?: "şablon gönderilemedi"}"
             }
         }
 
-        val remote = runCatching { client.listDocuments(OPTIK_TEMPLATES) }
-            .onFailure { failures += "Paylaşılan şablonlar: ${it.message ?: "alınamadı"}" }
-            .getOrDefault(emptyList())
-
         remote.forEach { cloud ->
-            if (cloud.fields["silindi"] as? Boolean == true) return@forEach
+            if (cloud.isDeleted || cloud.id in settled || deletedHere(cloud.id)) return@forEach
             val ownerUid = cloud.text("sahipUid")
-            val isPublic = cloud.fields["herkeseAcik"] as? Boolean ?: false
-            if (!profile.admin && ownerUid != profile.uid && !isPublic) return@forEach
-            val encoded = cloud.text("icerikBase64")
-            val document = runCatching {
-                DesignerDocumentCodec.decode(Base64.getDecoder().decode(encoded))
-            }.getOrElse {
+            if (!profile.admin && ownerUid != profile.uid && !cloud.isShared) return@forEach
+            val document = remoteForms[cloud.id] ?: run {
                 failures += "${cloud.id}: paylaşılan form içeriği okunamadı"
                 return@forEach
             }
@@ -84,16 +127,28 @@ class SchoolTemplateCloudSyncService(
                         SchoolFormOwnership(
                             ownerUid = ownerUid,
                             ownerName = cloud.text("sahipAdi"),
-                            isPublic = isPublic,
+                            isPublic = cloud.isShared,
                             cloudDocumentId = cloud.id
                         )
                     )
+                    rememberSynced(cloud.id, contentHash(document))
                     downloaded += 1
                 }
                 .onFailure { error -> failures += "${document.name}: ${error.message ?: "cihaza kaydedilemedi"}" }
         }
 
         return SchoolTemplateSyncResult(uploaded, downloaded, skipped, failures)
+    }
+
+    private val FirestoreDocument.isDeleted: Boolean get() = fields["silindi"] as? Boolean == true
+    private val FirestoreDocument.isShared: Boolean get() = fields["herkeseAcik"] as? Boolean ?: false
+
+    private fun contentHash(document: DesignerDocument): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(DesignerDocumentCodec.encode(document))
+        .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+
+    private fun rememberSynced(cloudId: String, hash: String) {
+        if (syncedContent.getString(cloudId, null) != hash) syncedContent.edit().putString(cloudId, hash).apply()
     }
 
     fun setPublic(document: DesignerDocument, isPublic: Boolean) {
@@ -113,14 +168,8 @@ class SchoolTemplateCloudSyncService(
         ownershipStore.put(document, next)
     }
 
-    fun deleteCloudCopy(document: DesignerDocument) {
-        val profile = requireNotNull(client.cachedSession()).profile
-        val ownership = ownershipStore.ownership(document) ?: return
-        require(SchoolContentAccess.canDeleteForm(ownership, profile)) {
-            "Bu şablonu silme yetkiniz yok."
-        }
-        val cloudId = ownership.cloudDocumentId
-        if (cloudId.isBlank()) return
+    /** Permission is checked by [FormDeletionService], while the form and its owner are still known. */
+    fun deleteCloudCopy(cloudId: String) {
         client.getDocument(OPTIK_TEMPLATES, cloudId) ?: return
         // Only the flags that change are written; re-sending every decoded field would also
         // rewrite timestamps and unknown value types as plain strings/nulls.
@@ -207,14 +256,14 @@ class SchoolExamCatalogSyncService(
                 "guncellenmeTarihi" to Instant.now().toString()
             )
         )
-        refresh()
+        store.list().firstOrNull { it.id == examId }?.let { store.put(it.copy(isPublic = isPublic)) }
     }
 
     fun delete(examId: String) {
         val profile = requireNotNull(client.cachedSession()).profile
         val current = client.getDocument(SchoolPortalConfig.TRIAL_EXAMS, examId)
             ?: run {
-                refresh()
+                store.remove(examId)
                 return
             }
         val ownerUid = current.text("sahipUid")
@@ -240,7 +289,7 @@ class SchoolExamCatalogSyncService(
                 )
             }
         }
-        refresh()
+        store.remove(examId)
     }
 }
 

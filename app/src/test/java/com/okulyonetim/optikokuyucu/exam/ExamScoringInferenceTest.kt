@@ -16,14 +16,14 @@ class ExamScoringInferenceTest {
             addQuestions("answers-6", 20)
         }
 
-        assertTrue(ExamScoringInference.looksLikeLgsQuestionIds(questionIds))
+        assertTrue(OfficialTests.isLgsForm(questionIds, ExamLessonNames.Default))
     }
 
     @Test
     fun `ordinary 90-question layout is not promoted to LGS`() {
         val questionIds = (1..90).map { "genel:$it" }
 
-        assertFalse(ExamScoringInference.looksLikeLgsQuestionIds(questionIds))
+        assertFalse(OfficialTests.isLgsForm(questionIds, ExamLessonNames.Default))
     }
 
     @Test
@@ -37,7 +37,7 @@ class ExamScoringInferenceTest {
             addQuestions("answers-6", 19)
         }
 
-        assertFalse(ExamScoringInference.looksLikeLgsQuestionIds(questionIds))
+        assertFalse(OfficialTests.isLgsForm(questionIds, ExamLessonNames.Default))
     }
 
     private fun MutableList<String>.addQuestions(prefix: String, count: Int) {

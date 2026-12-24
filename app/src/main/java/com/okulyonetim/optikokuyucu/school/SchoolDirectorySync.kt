@@ -7,6 +7,7 @@ import com.okulyonetim.optikokuyucu.student.StudentGender
 import com.okulyonetim.optikokuyucu.student.StudentImportSummary
 import com.okulyonetim.optikokuyucu.student.StudentRosterEntry
 import com.okulyonetim.optikokuyucu.storage.AppLog
+import java.util.concurrent.ConcurrentHashMap
 
 data class SchoolClassIdentity(
     val id: String,
@@ -149,7 +150,10 @@ class SchoolPortalManager private constructor(context: Context) {
     private val store = SchoolSessionStore(appContext)
     val client = SchoolPortalClient(store)
     private val cloudCoordinator = SchoolCloudSyncCoordinator(appContext, client)
-    private val pendingDeletions = PendingExamDeletionStore(appContext)
+    private val pendingExams = PendingCloudDeletionStore(appContext, PendingCloudDeletionStore.EXAMS)
+    private val pendingForms = PendingCloudDeletionStore(appContext, PendingCloudDeletionStore.FORMS)
+    private val refreshLog = CloudRefreshLog(appContext)
+    private val formsDeletedHere: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     @Volatile
     private var nextDeletionAttemptMs = 0L
@@ -169,36 +173,95 @@ class SchoolPortalManager private constructor(context: Context) {
     fun refreshInstitutionInfo(): SchoolInstitutionInfo =
         SchoolInstitutionSyncService(appContext, client).refresh()
 
-    fun syncDirectory(): SchoolDirectorySyncResult =
-        SchoolDirectorySyncService(appContext, client).sync()
+    /** The user is waiting for an answer, so earlier refusals no longer hold anything back. */
+    private fun retryNow() {
+        client.retryAfterQuota()
+        nextDeletionAttemptMs = 0L
+    }
+
+    /** True while the daily cloud quota is used up; everything is kept on the phone until it is back. */
+    val cloudQuotaUsedUp: Boolean get() = client.quotaUsedUp
+
+    fun syncDirectory(): SchoolDirectorySyncResult {
+        retryNow()
+        return readStudents()
+    }
+
+    /** Reads all students at most twice a day; null when the list on the phone is recent enough. */
+    fun syncDirectoryIfDue(): SchoolDirectorySyncResult? {
+        val uid = client.cachedSession()?.profile?.uid ?: return null
+        val empty = FileStudentRosterRepository(appContext).list().isEmpty()
+        return if (empty || refreshLog.isDue(uid, CloudList.STUDENTS)) readStudents() else null
+    }
+
+    fun lastDirectorySyncMs(): Long =
+        client.cachedSession()?.profile?.uid?.let { refreshLog.lastReadMs(it, CloudList.STUDENTS) } ?: 0L
+
+    private fun readStudents(): SchoolDirectorySyncResult =
+        SchoolDirectorySyncService(appContext, client).sync().also { markRead(CloudList.STUDENTS) }
+
+    private fun markRead(list: CloudList) {
+        client.cachedSession()?.profile?.uid?.let { refreshLog.markRead(it, list) }
+    }
+
+    /** The user pulled the page down: the next look at the shared lists goes to the server. */
+    fun expireLists() {
+        retryNow()
+        client.cachedSession()?.profile?.uid?.let { refreshLog.expire(it, CloudList.FORMS, CloudList.EXAMS) }
+    }
 
     fun syncSubjects(): SchoolSubjectSyncResult =
         SchoolSubjectSyncService(appContext, client).sync()
 
     /** Sends changed exams right away; [force] sends all of them again. */
     fun syncExamsAndResults(force: Boolean = false): SchoolExamCloudSyncResult? {
-        flushPendingExamDeletions()
+        if (force) retryNow()
+        flushPendingDeletions()
         return cloudCoordinator.sync(force)
     }
 
     /** Cheap periodic check used while the app is open. */
     fun syncExamsAndResultsIfDue(): SchoolExamCloudSyncResult? {
-        flushPendingExamDeletions()
+        flushPendingDeletions()
         return cloudCoordinator.syncIfDue()
     }
 
     fun syncTemplates(): SchoolTemplateSyncResult {
-        val profile = requireNotNull(client.cachedSession()) { "Okul Yönetim oturumu yok." }.profile
-        SchoolSyncAccessPolicy.requireTemplateSync(profile)
-        return SchoolTemplateCloudSyncService(appContext, client).sync()
+        retryNow()
+        return readForms()
     }
 
-    fun refreshExamCatalog(): List<SchoolExamSummary> =
-        SchoolExamCatalogSyncService(appContext, client).refresh()
+    fun syncTemplatesIfDue() {
+        val uid = client.cachedSession()?.profile?.uid ?: return
+        if (refreshLog.isDue(uid, CloudList.FORMS)) readForms()
+    }
+
+    private fun readForms(): SchoolTemplateSyncResult {
+        val profile = requireNotNull(client.cachedSession()) { "Okul Yönetim oturumu yok." }.profile
+        SchoolSyncAccessPolicy.requireTemplateSync(profile)
+        flushPendingDeletions()
+        return SchoolTemplateCloudSyncService(appContext, client)
+            .sync(deletedHere = { it in formsDeletedHere || it in pendingForms.ids(profile.uid) })
+            .also { markRead(CloudList.FORMS) }
+    }
+
+    fun refreshExamCatalog(): List<SchoolExamSummary> {
+        retryNow()
+        return readExams()
+    }
+
+    fun refreshExamCatalogIfDue() {
+        val uid = client.cachedSession()?.profile?.uid ?: return
+        if (refreshLog.isDue(uid, CloudList.EXAMS)) readExams()
+    }
+
+    private fun readExams(): List<SchoolExamSummary> =
+        SchoolExamCatalogSyncService(appContext, client).refresh().also { markRead(CloudList.EXAMS) }
 
     fun setExamPublic(examId: String, isPublic: Boolean) {
         val profile = requireNotNull(client.cachedSession()) { "Okul Yönetim oturumu yok." }.profile
         SchoolSyncAccessPolicy.requireCloudContentChange(profile)
+        retryNow()
         SchoolExamCatalogSyncService(appContext, client).setPublic(examId, isPublic)
     }
 
@@ -206,33 +269,52 @@ class SchoolPortalManager private constructor(context: Context) {
     fun deleteExamCloudCopy(examId: String): Boolean {
         val profile = requireNotNull(client.cachedSession()) { "Okul Yönetim oturumu yok." }.profile
         SchoolSyncAccessPolicy.requireCloudContentChange(profile)
-        pendingDeletions.add(profile.uid, examId)
-        nextDeletionAttemptMs = 0L
-        flushPendingExamDeletions()
-        return examId !in pendingDeletions.ids(profile.uid)
+        return deleteInCloud(pendingExams, profile.uid, examId)
     }
 
-    private fun flushPendingExamDeletions() {
-        val profile = client.cachedSession()?.profile ?: return
-        val pending = pendingDeletions.ids(profile.uid)
-        if (pending.isEmpty() || System.currentTimeMillis() < nextDeletionAttemptMs) return
-        val catalog = SchoolExamCatalogSyncService(appContext, client)
-        pending.forEach { examId ->
+    /** From now on this cloud copy is not downloaded again, even by a sync that is already running. */
+    internal fun markFormDeleted(cloudId: String) {
+        formsDeletedHere += cloudId
+    }
+
+    /** Same promise for a form; [cloudId] is the id of its cloud copy. */
+    fun deleteFormCloudCopy(cloudId: String): Boolean {
+        val profile = requireNotNull(client.cachedSession()) { "Okul Yönetim oturumu yok." }.profile
+        SchoolSyncAccessPolicy.requireCloudContentChange(profile)
+        return deleteInCloud(pendingForms, profile.uid, cloudId)
+    }
+
+    private fun deleteInCloud(queue: PendingCloudDeletionStore, uid: String, id: String): Boolean {
+        queue.add(uid, id)
+        nextDeletionAttemptMs = 0L
+        flushPendingDeletions()
+        return id !in queue.ids(uid)
+    }
+
+    private fun flushPendingDeletions() {
+        val uid = client.cachedSession()?.profile?.uid ?: return
+        if (System.currentTimeMillis() < nextDeletionAttemptMs) return
+        flush(pendingExams, uid) { SchoolExamCatalogSyncService(appContext, client).delete(it) }
+        flush(pendingForms, uid) { SchoolTemplateCloudSyncService(appContext, client).deleteCloudCopy(it) }
+    }
+
+    private fun flush(queue: PendingCloudDeletionStore, uid: String, delete: (String) -> Unit) {
+        queue.ids(uid).forEach { id ->
             try {
-                catalog.delete(examId)
-                pendingDeletions.remove(profile.uid, examId)
+                delete(id)
+                queue.remove(uid, id)
             } catch (error: SchoolPortalHttpException) {
-                AppLog.warn("CloudSync", "Bulut sınavı silinemedi", error)
+                AppLog.warn("CloudSync", "Bulut kopyası silinemedi", error)
                 // 4xx will not get better by repeating it (no permission, bad id); drop those.
                 if (error.statusCode in 400..499 && error.statusCode !in setOf(401, 408, 429)) {
-                    pendingDeletions.remove(profile.uid, examId)
+                    queue.remove(uid, id)
                 }
                 nextDeletionAttemptMs = System.currentTimeMillis() + DELETION_RETRY_MS
             } catch (error: IllegalArgumentException) {
-                AppLog.warn("CloudSync", "Bulut sınavını silme yetkisi yok", error)
-                pendingDeletions.remove(profile.uid, examId)
+                AppLog.warn("CloudSync", "Bulut kopyasını silme yetkisi yok", error)
+                queue.remove(uid, id)
             } catch (error: Exception) {
-                AppLog.warn("CloudSync", "Bulut sınavı silme işlemi ertelendi", error)
+                AppLog.warn("CloudSync", "Bulut kopyasını silme işlemi ertelendi", error)
                 nextDeletionAttemptMs = System.currentTimeMillis() + DELETION_RETRY_MS
             }
         }
@@ -241,13 +323,8 @@ class SchoolPortalManager private constructor(context: Context) {
     fun setTemplatePublic(document: DesignerDocument, isPublic: Boolean) {
         val profile = requireNotNull(client.cachedSession()) { "Okul Yönetim oturumu yok." }.profile
         SchoolSyncAccessPolicy.requireCloudContentChange(profile)
+        retryNow()
         SchoolTemplateCloudSyncService(appContext, client).setPublic(document, isPublic)
-    }
-
-    fun deleteTemplateCloudCopy(document: DesignerDocument) {
-        val profile = requireNotNull(client.cachedSession()) { "Okul Yönetim oturumu yok." }.profile
-        SchoolSyncAccessPolicy.requireCloudContentChange(profile)
-        SchoolTemplateCloudSyncService(appContext, client).deleteCloudCopy(document)
     }
 
     fun invalidateCloudSync() = cloudCoordinator.invalidate()

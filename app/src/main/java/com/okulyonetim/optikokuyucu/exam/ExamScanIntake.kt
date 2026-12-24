@@ -88,7 +88,12 @@ class ExamScanIntake(context: Context, private val examId: String, private val t
         // The camera shows exactly what the report will show, so the two can never disagree.
         val storedKeys = keys.list()
         val single = exam.copy(papers = exam.papers.filter { it.scanRecordId == record.id })
-        val report = ExamReportBuilder.build(single, listOf(record), storedKeys)
+        val report = ExamReportBuilder.build(
+            exam = single,
+            records = listOf(record),
+            answerKeys = storedKeys,
+            lessonNames = ExamLessonNames.load(appContext, exam)
+        )
         val review = ExamReviewQueue.build(single, listOf(record), storedKeys, report)
         return ScanIntakeResult.Saved(
             row = report.rows.single(),

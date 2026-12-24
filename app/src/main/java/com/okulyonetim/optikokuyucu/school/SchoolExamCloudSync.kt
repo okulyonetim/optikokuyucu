@@ -66,6 +66,8 @@ class SchoolExamCloudSyncService(
         var skippedPermission = 0
         var skippedIdentity = 0
 
+        val catalogStore = SchoolExamCatalogStore(appContext)
+
         exams.forEach { rawExam ->
             val exam = if (rawExam.ownerUid.isBlank() && profile.admin) {
                 // Claim ownership on the stored exam, not on this copy: a sheet may have been added since.
@@ -77,7 +79,10 @@ class SchoolExamCloudSyncService(
 
             if (SchoolSyncAccessPolicy.canSyncExamDefinition(profile)) {
                 runCatching { syncDefinition(exam, profile) }
-                    .onSuccess { definitions += 1 }
+                    .onSuccess {
+                        definitions += 1
+                        catalogStore.put(with(SchoolContentAccess) { exam.toSummary() })
+                    }
                     .onFailure {
                         failures += "${exam.name} sınavı: ${it.message ?: "tanım gönderilemedi"}"
                         failedExamIds += exam.id
@@ -101,11 +106,6 @@ class SchoolExamCloudSyncService(
             } else {
                 skippedPermission += 1
             }
-        }
-
-        if (definitions > 0) {
-            runCatching { SchoolExamCatalogSyncService(appContext, client).refresh() }
-                .onFailure { failures += "Sınav kataloğu: ${it.message ?: "yenilenemedi"}" }
         }
 
         return SchoolExamCloudSyncResult(
@@ -151,8 +151,8 @@ class SchoolExamCloudSyncService(
     private fun syncResults(exam: Exam, keys: List<StoredAnswerKey>): ResultSyncStats {
         val recordList = recordRepository.loadAll(exam.papers.map { it.scanRecordId })
         val records = recordList.associateBy { it.id }
-        val effectiveExam = ExamScoringInference.resolve(exam, recordList)
         val lessonNames = ExamLessonNames.load(appContext, exam)
+        val effectiveExam = ExamScoringInference.resolve(exam, recordList, lessonNames)
         val subjectMap = questionSubjectMap(exam)
         val report = ExamReportBuilder.build(exam, recordList, keys, lessonNames = lessonNames)
         val reportRowsByScanId = report.rows.associateBy { it.scanRecordId }

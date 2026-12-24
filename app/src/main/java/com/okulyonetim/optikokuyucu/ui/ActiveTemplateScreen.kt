@@ -46,6 +46,8 @@ import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateResolver
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSelection
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSource
 import com.okulyonetim.optikokuyucu.omr.template.FileActiveTemplateSelectionRepository
+import com.okulyonetim.optikokuyucu.school.CloudDeletion
+import com.okulyonetim.optikokuyucu.school.FormDeletionService
 import com.okulyonetim.optikokuyucu.school.SchoolContentAccess
 import com.okulyonetim.optikokuyucu.school.SchoolFormOwnershipStore
 import com.okulyonetim.optikokuyucu.school.SchoolPortalManager
@@ -54,6 +56,7 @@ import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -256,8 +259,13 @@ fun ActiveTemplateScreen(
                 }
                 ProductBarAction(Icons.Rounded.Refresh, "Yenile") {
                     scope.launch {
-                        runCatching { withContext(Dispatchers.IO) { manager.syncTemplates() } }
-                        refreshForms()
+                        val outcome = runCatching { withContext(Dispatchers.IO) { manager.syncTemplates() } }
+                        refreshForms(
+                            outcome.fold(
+                                onSuccess = { "Form listesi yenilendi." },
+                                onFailure = { "Telefondaki formlar gösteriliyor. ${it.message ?: "Buluta ulaşılamadı."}" }
+                            )
+                        )
                         feedback.info(status)
                     }
                 }
@@ -389,8 +397,8 @@ fun ActiveTemplateScreen(
 
     pendingReadyDelete?.let { pending ->
         AppConfirmationDialog(
-            title = "Hazır Formu Sil",
-            message = "${pending.name} hazır form listesinden kaldırılacak. İsterseniz daha sonra ‘Silinen hazır formları geri getir’ ile geri alabilirsiniz.",
+            title = "Hazır form silinsin mi?",
+            message = "${pending.name} hazır form listesinden kaldırılacak. Sonradan “Silinen hazır formları geri getir” ile geri alabilirsin.",
             confirmText = "Sil",
             destructive = true,
             onConfirm = {
@@ -406,8 +414,8 @@ fun ActiveTemplateScreen(
 
     pendingDelete?.let { document ->
         AppConfirmationDialog(
-            title = "Optik Formu Sil",
-            message = "${document.name} yalnız size ait form kütüphanesinden silinecek. Paylaşılmışsa bulut kopyası da kullanımdan kaldırılacak.",
+            title = "Form silinsin mi?",
+            message = "${document.name} formların arasından silinecek. Buluttaki kopyası da kaldırılacak.",
             confirmText = "Sil",
             destructive = true,
             onConfirm = {
@@ -416,18 +424,19 @@ fun ActiveTemplateScreen(
                 pendingDelete = null
                 scope.launch {
                     val outcome = runCatching {
-                        withContext(Dispatchers.IO) {
-                            manager.deleteTemplateCloudCopy(document)
-                            check(documentRepository.delete(document.id, document.version)) { "Form dosyası silinemedi." }
-                        }
+                        withContext(Dispatchers.IO + NonCancellable) { FormDeletionService(appContext).delete(document) }
                     }
-                    outcome.onSuccess {
+                    outcome.onSuccess { cloud ->
                         savedDocuments = documentRepository.list()
                         if (wasSelected) {
                             runCatching { selectionRepository.save(ActiveOmrTemplateDefaults.selection) }
                             selected = ActiveOmrTemplateDefaults.selection
                         }
-                        status = "${document.name} silindi."
+                        status = if (cloud == CloudDeletion.QUEUED) {
+                            "${document.name} telefondan silindi. Buluttaki kopyası bağlantı kurulunca kendiliğinden silinecek."
+                        } else {
+                            "${document.name} silindi."
+                        }
                         feedback.success("Form silindi.")
                     }.onFailure { error ->
                         status = "Form silinemedi: ${error.message ?: error.javaClass.simpleName}"

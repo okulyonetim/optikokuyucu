@@ -54,7 +54,8 @@ Ortak bileşenler `ui/` altındadır. Yeni ekranda önce bunlara bakın:
 
 ## Yazı tipi
 
-Arayüz Mona Sans kullanır (`res/font/mona_sans.ttf`, SIL OFL; lisans metni `res/raw/mona_sans_ofl.txt`). Tek değişken
-dosyadır; ağırlık ve genişlik `FontVariation` ile istenir, yoksa kalın yazı da normal görünür. Bitişik harfler Türkçede
-i/ı ayrımını bozduğu için kapalıdır. Basılan formlar Noto Sans kullanır (`DesignerTypography`); form editöründeki kâğıt
-çizimleri bu yazı boyutu merdiveninin dışındadır.
+Arayüz, Mona Sans'tan (SIL OFL; lisans metni `res/raw/mona_sans_ofl.txt`) üretilen `res/font/optik_sans_*.ttf` dosyalarını
+kullanır: `text` normal genişlik, `display` %112 genişlik. **Her ağırlık ayrı dosyadır; değişken yazı tipi kullanmayın.**
+Android 16'da istenen ağırlık uygulanmıyor ve bütün yazılar en ince ağırlıkta görünüyordu; önizlemeler bunu göstermez.
+`OptikFontFilesTest` bunu denetler. Bitişik harfler Türkçede i/ı ayrımını bozduğu için kapalıdır. Basılan formlar Noto Sans
+kullanır (`DesignerTypography`); form editöründeki kâğıt çizimleri bu yazı boyutu merdiveninin dışındadır.
