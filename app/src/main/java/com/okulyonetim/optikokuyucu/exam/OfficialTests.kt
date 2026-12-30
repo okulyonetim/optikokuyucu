@@ -97,7 +97,8 @@ internal object OfficialTests {
         return when {
             // Before Türkçe: "T.C. İnkılap Tarihi ve Atatürkçülük" contains "türk" as well.
             "inkilap" in key || "ataturk" in key || key.startsWith("ink") || key.startsWith("tcink") -> INKILAP
-            "turk" in key || "edebiyat" in key || key == "tur" -> TURKCE
+            // "Türk Dili" is the lesson, "Türkiye Geneli Deneme Sınavı" is not.
+            "turk" in key.replace("turkiye", "") || "edebiyat" in key || key == "tur" -> TURKCE
             "matematik" in key || key.startsWith("mat") -> MATEMATIK
             key.startsWith("fen") -> FEN
             key.startsWith("din") || "ahlak" in key -> DIN

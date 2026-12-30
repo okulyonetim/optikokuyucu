@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
@@ -32,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
@@ -42,6 +44,7 @@ import com.okulyonetim.optikokuyucu.omr.designer.DesignerFormTransfer
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerStarterTemplates
 import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
 import com.okulyonetim.optikokuyucu.omr.designer.PrintedFormDocuments
+import com.okulyonetim.optikokuyucu.omr.designer.isBought
 import com.okulyonetim.optikokuyucu.omr.designer.printedForm
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateDefaults
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateResolver
@@ -94,6 +97,8 @@ fun ActiveTemplateScreen(
     var pendingDelete by remember { mutableStateOf<DesignerDocument?>(null) }
     var pendingReadyDelete by remember { mutableStateOf<PendingReadyDelete?>(null) }
     var openPrinted by remember { mutableStateOf<DesignerDocument?>(null) }
+    // Outlives the camera app, which can push this one out of memory.
+    var teaching by rememberSaveable { mutableStateOf(false) }
 
     fun refreshForms(message: String = "Form listesi yenilendi.") {
         savedDocuments = documentRepository.list()
@@ -103,7 +108,7 @@ fun ActiveTemplateScreen(
 
     fun openDocument(document: DesignerDocument, mode: DesignerLibraryOpenMode) {
         // The layout of a bought sheet cannot be edited; it has a page of its own.
-        if (document.printedForm != null) {
+        if (document.isBought) {
             openPrinted = document
             return
         }
@@ -257,6 +262,30 @@ fun ActiveTemplateScreen(
     val readyCount = (if (readyDefaultVisible) 1 else 0) + readyStarters.size
     val totalCount = readyCount + savedDocuments.size
 
+    fun saveTaught(document: DesignerDocument) {
+        runCatching { documentRepository.save(document) }
+            .onSuccess { stored ->
+                refreshForms("${stored.name} kaydedildi. Sınav oluştururken seçebilirsin.")
+                openPrinted = null
+                teaching = false
+                feedback.success("Form kaydedildi.")
+            }
+            .onFailure { error -> feedback.error("Form kaydedilemedi: ${error.message ?: error.javaClass.simpleName}") }
+    }
+
+    if (teaching) {
+        TaughtFormScreen(document = null, canSave = true, onBack = { teaching = false }, onSave = ::saveTaught)
+        return
+    }
+    openPrinted?.takeIf { it.taughtForm != null }?.let { document ->
+        TaughtFormScreen(
+            document = document,
+            canSave = profile?.let { SchoolContentAccess.canModifyForm(ownershipStore.ownership(document), it) } ?: true,
+            onBack = { openPrinted = null },
+            onSave = ::saveTaught
+        )
+        return
+    }
     openPrinted?.let { document ->
         val saved = savedDocuments.any { it.id == document.id }
         PrintedFormScreen(
@@ -318,6 +347,13 @@ fun ActiveTemplateScreen(
                     verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
                 ) {
                     ProductPrimaryButton("Yeni form", onCreateForm, Modifier.fillMaxWidth(), Icons.Rounded.Add)
+                    ProductListRow(
+                        title = "Yayınevi formu tanıt",
+                        supporting = "Boş kağıdın fotoğrafından. Zafer LGS formu zaten hazır formlarda.",
+                        onClick = { teaching = true },
+                        titleMaxLines = 2,
+                        leading = { ProductIconBadge(Icons.Rounded.DocumentScanner) }
+                    )
                     ProductSearchField(value = query, onValueChange = { query = it }, placeholder = "Form veya sahibi ara")
                     Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
                         ProductFilterPill("Tümü", totalCount, filter == FormLibraryFilter.ALL) { filter = FormLibraryFilter.ALL }
@@ -408,7 +444,7 @@ fun ActiveTemplateScreen(
                     detail = if (isPublic) "$owner, herkese açık" else owner,
                     shape = OptikShape.segment(index, visibleSaved.size),
                     locked = !canModify,
-                    printed = document.printedForm != null,
+                    printed = document.isBought,
                     onPreview = { openDocument(document, DesignerLibraryOpenMode.PREVIEW) },
                     onEdit = if (canModify) ({ openDocument(document, DesignerLibraryOpenMode.EDIT) }) else null,
                     onExport = if (canModify) ({ exportDocument(document) }) else null,
@@ -518,7 +554,7 @@ private fun FormRow(
                     ProductBarAction(Icons.Rounded.MoreVert, "Form seçenekleri") { open = true }
                     DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = OptikShape.md) {
                         if (printed) {
-                            onPreview?.let { ProductMenuItem("Soru sayıları", Icons.Rounded.Edit, onClick = run(it)) }
+                            onPreview?.let { ProductMenuItem("Dersler ve soru sayıları", Icons.Rounded.Edit, onClick = run(it)) }
                         } else {
                             onPreview?.let { ProductMenuItem("Önizle", Icons.Rounded.Visibility, onClick = run(it)) }
                             onEdit?.let { ProductMenuItem("Düzenle", Icons.Rounded.Edit, onClick = run(it)) }

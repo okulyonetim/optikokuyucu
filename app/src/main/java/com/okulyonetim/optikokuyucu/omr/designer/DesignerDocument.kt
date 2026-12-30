@@ -5,6 +5,7 @@ import com.okulyonetim.optikokuyucu.omr.template.StandardOmrTemplate
 import com.okulyonetim.optikokuyucu.omr.template.TemplatePoint
 import com.okulyonetim.optikokuyucu.omr.template.TemplateRect
 import com.okulyonetim.optikokuyucu.omr.template.TemplateSize
+import com.okulyonetim.optikokuyucu.omr.fiducial.TaughtForm
 
 enum class DesignerPaperSize(val displayName: String) {
     A3("A3"), A4("A4"), A5("A5"), A6("A6"), A7("A7"), LETTER("Letter"), CUSTOM("Özel")
@@ -59,12 +60,15 @@ data class DesignerDocument(
     val fiducials: List<FiducialSpec> = StandardOmrTemplate.DEFAULT.fiducials,
     val components: List<DesignerOmrComponent> = emptyList(),
     val visualElements: List<DesignerVisualElement> = emptyList(),
-    val formSpec: DesignerFormSpec = DesignerFormSpec.forSpace(space)
+    val formSpec: DesignerFormSpec = DesignerFormSpec.forSpace(space),
+    /** Set for a bought form that a teacher has shown to the app; such a form is never printed. */
+    val taughtForm: TaughtForm? = null
 ) {
     init {
         require(id.isNotBlank())
         require(version > 0)
         require(name.isNotBlank())
+        require(taughtForm == null || taughtForm.space == space) { "Tanıtılan formun ölçüsü uymuyor." }
         require(space.width > 0.0 && space.height > 0.0)
         require(components.map { it.id }.toSet().size == components.size) { "Designer component ids must be unique." }
         require(visualElements.map { it.id }.toSet().size == visualElements.size) { "Designer visual element ids must be unique." }

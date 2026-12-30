@@ -48,7 +48,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.okulyonetim.optikokuyucu.omr.designer.DesignerDocument
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerTextAlignment
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikBorder
@@ -179,11 +178,11 @@ private fun MoveButton(icon: ImageVector, description: String, modifier: Modifie
 
 /** Alanın basılacağı hâli; kağıt her iki temada da beyazdır. */
 @Composable
-internal fun AreaPreview(document: DesignerDocument, draw: DrawScope.() -> Unit) {
+internal fun AreaPreview(aspectRatio: Float, draw: DrawScope.() -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(document.space.aspectRatio.toFloat())
+            .aspectRatio(aspectRatio)
             .clip(OptikShape.xs)
             .background(Color.White)
             .border(OptikBorder.hairline, MaterialTheme.colorScheme.outlineVariant, OptikShape.xs)

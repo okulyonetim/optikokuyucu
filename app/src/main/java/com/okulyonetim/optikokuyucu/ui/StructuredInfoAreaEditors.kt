@@ -158,7 +158,7 @@ internal fun ImageAreaEditorScreen(
 private fun InfoVisualPreview(document: DesignerDocument, elements: List<com.okulyonetim.optikokuyucu.omr.designer.DesignerVisualElement>) {
     val bitmaps = rememberDesignerImageBitmaps(elements)
     val safe = remember(document.space) { DesignerPageGeometry.safeArea(document.space) }
-    AreaPreview(document) {
+    AreaPreview(document.space.aspectRatio.toFloat()) {
         val sx = size.width / document.space.width.toFloat()
         val sy = size.height / document.space.height.toFloat()
         drawRect(

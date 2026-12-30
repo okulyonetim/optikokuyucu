@@ -63,6 +63,8 @@ object TemplateReadabilityAnalyzer {
      * of crashing during save.
      */
     fun analyze(document: DesignerDocument): TemplateReadabilityReport {
+        // Its layout was read from the printed sheet: size, gaps and margins are not the teacher's choice.
+        if (document.taughtForm != null) return reportFor(DesignerOmrSafetyAnalyzer.analyzeTaught(document))
         val structuralIssues = DesignerOmrSafetyAnalyzer.analyze(document)
         val compiled = runCatching { DesignerTemplateCompiler.compile(document) }
         return compiled.fold(

@@ -3,6 +3,7 @@ package com.okulyonetim.optikokuyucu.omr.geometry
 import com.okulyonetim.optikokuyucu.omr.template.FiducialCorner
 import com.okulyonetim.optikokuyucu.omr.template.OmrTemplate
 import com.okulyonetim.optikokuyucu.omr.template.TemplatePoint
+import com.okulyonetim.optikokuyucu.omr.template.TemplateSize
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.sqrt
@@ -128,6 +129,11 @@ object CanonicalHomographySolver {
     fun solveLeastSquares(
         correspondences: List<PointCorrespondence>,
         template: OmrTemplate
+    ): CanonicalRegistration? = solveLeastSquares(correspondences, template.space)
+
+    fun solveLeastSquares(
+        correspondences: List<PointCorrespondence>,
+        space: TemplateSize
     ): CanonicalRegistration? {
         if (correspondences.size < 4) return null
         val images = correspondences.map { it.image.x to it.image.y }
@@ -160,7 +166,7 @@ object CanonicalHomographySolver {
         val imageToTemplate = projectiveFrom(h) ?: return null
         val templateToImage = projectiveFrom(invert3(h) ?: return null) ?: return null
 
-        val diagonal = hypot(template.space.width, template.space.height).coerceAtLeast(1e-9)
+        val diagonal = hypot(space.width, space.height).coerceAtLeast(1e-9)
         var squaredError = 0.0
         for (index in correspondences.indices) {
             val mapped = imageToTemplate.mapImage(correspondences[index].image) ?: return null

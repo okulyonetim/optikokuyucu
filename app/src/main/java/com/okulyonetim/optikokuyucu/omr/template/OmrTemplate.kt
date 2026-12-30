@@ -1,5 +1,7 @@
 package com.okulyonetim.optikokuyucu.omr.template
 
+import com.okulyonetim.optikokuyucu.omr.fiducial.TaughtForm
+
 /**
  * OMR recognition geometry lives in a logical, unitless template space.
  *
@@ -106,7 +108,9 @@ data class OmrTemplate(
     val space: TemplateSize,
     val fiducials: List<FiducialSpec>,
     val bubbleRows: List<BubbleRowSpec> = emptyList(),
-    val markGrids: List<MarkGridSpec> = emptyList()
+    val markGrids: List<MarkGridSpec> = emptyList(),
+    /** How to find a bought form without the app's corner markers in a photo. */
+    val taughtForm: TaughtForm? = null
 ) {
     init {
         require(id.isNotBlank())

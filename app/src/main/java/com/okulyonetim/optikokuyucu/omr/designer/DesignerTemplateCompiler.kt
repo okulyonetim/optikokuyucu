@@ -35,7 +35,8 @@ object DesignerTemplateCompiler {
             space = document.space,
             fiducials = document.fiducials,
             bubbleRows = questionRows,
-            markGrids = markGrids
+            markGrids = markGrids,
+            taughtForm = document.taughtForm
         )
     }
 

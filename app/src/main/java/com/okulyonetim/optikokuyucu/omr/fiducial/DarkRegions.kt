@@ -102,6 +102,11 @@ internal class PaperLight(private val image: GrayImage) {
     private val rows = (image.height + tile - 1) / tile
     private val paper = average(spread(brightLevels()))
 
+    fun at(x: Double, y: Double): Float {
+        val row = (y / tile).toInt().coerceIn(0, rows - 1)
+        return paper[row * columns + (x / tile).toInt().coerceIn(0, columns - 1)]
+    }
+
     fun darkerThan(ratio: Float): DarkMask {
         val dark = BooleanArray(image.pixels.size)
         val spans = (image.width + SPAN - 1) / SPAN

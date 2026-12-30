@@ -41,7 +41,7 @@ internal class PrintedFormLocator(private val form: PrintedForm, private val tem
         val erosion = max(3, (step * BAR_EROSION_STEPS).roundToInt())
         val bars = light.darkerThan(COLOURED).eroded(erosion).regions(minArea = (step * step * MIN_BAR_AREA_STEPS).toInt())
 
-        val refiner = PrintedFormRefiner(form, template)
+        val refiner = PrintedFormRefiner(form)
         val best = alignments(column)
             .mapNotNull { marksOnForm -> register(marksOnForm, bars, erosion)?.let { marksOnForm to it } }
             .sortedBy { (_, registration) -> registration.normalizedReprojectionError }

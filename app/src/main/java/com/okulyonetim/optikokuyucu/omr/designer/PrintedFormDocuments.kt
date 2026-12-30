@@ -8,6 +8,10 @@ import com.okulyonetim.optikokuyucu.omr.template.TemplatePoint
 val DesignerDocument.printedForm: PrintedForm?
     get() = PrintedForms.of(fiducials)
 
+/** True for a form that was bought and is only read, never printed or laid out by the app. */
+val DesignerDocument.isBought: Boolean
+    get() = taughtForm != null || printedForm != null
+
 /** One lesson column of a bought form; its place is fixed, its name and used questions are not. */
 data class PrintedFormLesson(val name: String, val questionCount: Int)
 

@@ -291,7 +291,7 @@ private fun NumberPreview(document: DesignerDocument, component: NumericGridComp
         document.copy(components = listOf(component), visualElements = emptyList())
     }
     val template = remember(preview) { runCatching { DesignerTemplateCompiler.compile(preview) }.getOrNull() }
-    AreaPreview(document) {
+    AreaPreview(document.space.aspectRatio.toFloat()) {
         val sx = size.width / document.space.width.toFloat()
         val sy = size.height / document.space.height.toFloat()
         if (template != null) drawNumberGrid(component, template.markGrids.single(), sx, sy, OptikOverlay.formInkDark)
@@ -306,7 +306,7 @@ private fun AnswerPreview(document: DesignerDocument, component: QuestionGroupCo
     }
     val template = remember(preview) { runCatching { DesignerTemplateCompiler.compile(preview) }.getOrNull() }
     val rows = remember(template) { template?.bubbleRows?.associateBy { it.id }.orEmpty() }
-    AreaPreview(document) {
+    AreaPreview(document.space.aspectRatio.toFloat()) {
         val sx = size.width / document.space.width.toFloat()
         val sy = size.height / document.space.height.toFloat()
         if (template != null) drawAnswerGroup(component, rows, document.formSpec.answerAppearance, sx, sy, OptikOverlay.formInkDark)

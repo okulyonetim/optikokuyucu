@@ -7,6 +7,9 @@
         name="exam_answer_key_camera"
         path="exam-answer-key-camera/" />
     <cache-path
+        name="sheet_photos"
+        path="sheet-photos/" />
+    <cache-path
         name="result_reports"
         path="result-reports/" />
     <cache-path

@@ -6,8 +6,8 @@ import com.okulyonetim.optikokuyucu.omr.geometry.CanonicalRegistration
 import com.okulyonetim.optikokuyucu.omr.geometry.ImagePoint
 import com.okulyonetim.optikokuyucu.omr.geometry.PointCorrespondence
 import com.okulyonetim.optikokuyucu.omr.geometry.ProjectiveTransform
-import com.okulyonetim.optikokuyucu.omr.template.OmrTemplate
 import com.okulyonetim.optikokuyucu.omr.template.TemplatePoint
+import com.okulyonetim.optikokuyucu.omr.template.TemplateSize
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -18,7 +18,17 @@ import kotlin.math.sin
  * Settles the last few pixels. Header bars locate a sheet to about half a bubble; the printed circles
  * themselves are spread over the whole sheet and show where each part of it really is.
  */
-internal class PrintedFormRefiner(private val form: PrintedForm, private val template: OmrTemplate) {
+internal class PrintedFormRefiner(
+    private val patches: List<List<TemplatePoint>>,
+    private val bubbleRadius: Double,
+    /** Distance between two neighbouring bubbles. */
+    gap: Double,
+    private val space: TemplateSize
+) {
+    constructor(form: PrintedForm) : this(form.bubblePatches, form.bubbleRadius, form.step, form.space)
+
+    // Less than half the distance to the next bubble, or the search would lock onto that one.
+    private val passes = listOf(Pass(reach = 6, step = gap / 13.0), Pass(reach = 4, step = gap / 26.0))
 
     fun refine(
         image: GrayImage,
@@ -26,17 +36,17 @@ internal class PrintedFormRefiner(private val form: PrintedForm, private val tem
         marks: List<PointCorrespondence>
     ): CanonicalRegistration? {
         var current = start
-        for (pass in PASSES) {
+        for (pass in passes) {
             val transform = current.templateToImage
-            val patches = form.bubblePatches.mapNotNull { patch ->
+            val seenPatches = patches.mapNotNull { patch ->
                 offsetOf(image, transform, patch, pass)?.let { (dx, dy) ->
                     val center = TemplatePoint(patch.sumOf { it.x } / patch.size, patch.sumOf { it.y } / patch.size)
                     val seen = transform.map(center.x + dx, center.y + dy) ?: return@let null
                     PointCorrespondence(ImagePoint(seen.first, seen.second), center)
                 }
             }
-            if (patches.size < form.bubblePatches.size * MIN_PATCH_SHARE) return null
-            current = fitWithoutOutliers(marks, patches) ?: return null
+            if (seenPatches.size < patches.size * MIN_PATCH_SHARE) return null
+            current = fitWithoutOutliers(marks, seenPatches) ?: return null
         }
         return current
     }
@@ -44,13 +54,13 @@ internal class PrintedFormRefiner(private val form: PrintedForm, private val tem
     /** A patch under a thumb or full of scribbles must not bend the rest. */
     private fun fitWithoutOutliers(
         marks: List<PointCorrespondence>,
-        patches: List<PointCorrespondence>
+        seen: List<PointCorrespondence>
     ): CanonicalRegistration? {
-        val first = CanonicalHomographySolver.solveLeastSquares(marks + patches, template) ?: return null
-        val limit = maxOf(form.bubbleRadius * 0.35, median(patches.map { first.errorOf(it) }) * 3.0)
-        val kept = patches.filter { first.errorOf(it) <= limit }
-        if (kept.size < form.bubblePatches.size * MIN_PATCH_SHARE) return null
-        return CanonicalHomographySolver.solveLeastSquares(marks.filter { first.errorOf(it) <= limit } + kept, template)
+        val first = CanonicalHomographySolver.solveLeastSquares(marks + seen, space) ?: return null
+        val limit = maxOf(bubbleRadius * 0.35, median(seen.map { first.errorOf(it) }) * 3.0)
+        val kept = seen.filter { first.errorOf(it) <= limit }
+        if (kept.size < patches.size * MIN_PATCH_SHARE) return null
+        return CanonicalHomographySolver.solveLeastSquares(marks.filter { first.errorOf(it) <= limit } + kept, space)
     }
 
     private fun CanonicalRegistration.errorOf(point: PointCorrespondence): Double =
@@ -84,8 +94,8 @@ internal class PrintedFormRefiner(private val form: PrintedForm, private val tem
 
         val offsets = DoubleArray(SAMPLES.size * 2)
         SAMPLES.forEachIndexed { index, sample ->
-            val x = sample.x * form.bubbleRadius
-            val y = sample.y * form.bubbleRadius
+            val x = sample.x * bubbleRadius
+            val y = sample.y * bubbleRadius
             offsets[index * 2] = rightX * x + downX * y
             offsets[index * 2 + 1] = rightY * x + downY * y
         }
@@ -153,8 +163,6 @@ internal class PrintedFormRefiner(private val form: PrintedForm, private val tem
     private class Pass(val reach: Int, val step: Double)
 
     private companion object {
-        // Less than half the distance to the next bubble, or the search would lock onto that one.
-        val PASSES = listOf(Pass(reach = 6, step = 2.0), Pass(reach = 4, step = 1.0))
         const val MIN_PATCH_SHARE = 0.6
         const val MIN_OUTLINE_CONTRAST = 0.025
         const val MAX_OUTLINE_CONTRAST = 0.25

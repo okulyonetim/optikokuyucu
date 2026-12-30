@@ -1,25 +1,73 @@
 package com.okulyonetim.optikokuyucu.exam
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.ParcelFileDescriptor
+import com.okulyonetim.optikokuyucu.ocr.PictureText
+import com.okulyonetim.optikokuyucu.omr.gallery.SheetPhoto
 import com.okulyonetim.optikokuyucu.omr.scoring.ManualAnswerSection
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
+import java.io.File
 import java.io.InputStream
 
-/** Takes the words of an answer key PDF on the phone itself; the file is not uploaded anywhere. */
+/**
+ * Takes the words of an answer key from a PDF or a picture on the phone itself; the file is not
+ * uploaded anywhere. Letters of a text PDF are copied exactly. Only when a file is a scanned picture
+ * are they recognised, and then the caller is told so.
+ */
 object AnswerKeyPdfReader {
     fun read(context: Context, uri: Uri, sections: List<ManualAnswerSection>): PdfAnswerKeys {
         val appContext = context.applicationContext
+        if (appContext.contentResolver.getType(uri)?.startsWith("image/") == true) {
+            val photo = SheetPhoto.load(appContext, uri)
+            return AnswerKeyPdfParser.parse(recognised(photo, page = 1, scale = PAGE_WIDTH / minOf(photo.width, photo.height)), sections, scanned = true)
+        }
         PDFBoxResourceLoader.init(appContext)
-        val words = requireNotNull(appContext.contentResolver.openInputStream(uri)) { "Dosya açılamadı." }.use(::wordsIn)
-        return AnswerKeyPdfParser.parse(words, sections)
+        // The page renderer needs a real file, a cloud folder only gives a stream.
+        val copy = File.createTempFile("anahtar", ".pdf", appContext.cacheDir)
+        try {
+            requireNotNull(appContext.contentResolver.openInputStream(uri)) { "Dosya açılamadı." }.use { input ->
+                copy.outputStream().use(input::copyTo)
+            }
+            val words = copy.inputStream().use(::wordsIn)
+            return if (AnswerKeyPdfParser.hasAnswers(words)) AnswerKeyPdfParser.parse(words, sections)
+            else AnswerKeyPdfParser.parse(wordsOnPictures(copy), sections, scanned = true)
+        } finally {
+            copy.delete()
+        }
     }
 
     internal fun wordsIn(input: InputStream): List<PdfWord> =
         PDDocument.load(input).use { document -> WordCollector().collect(document) }
+
+    private fun wordsOnPictures(file: File): List<PdfWord> =
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+            PdfRenderer(descriptor).use { renderer ->
+                (0 until minOf(renderer.pageCount, MAX_SCANNED_PAGES)).flatMap { index ->
+                    renderer.openPage(index).use { page ->
+                        val picture = Bitmap.createBitmap((page.width * SCAN_SCALE).toInt(), (page.height * SCAN_SCALE).toInt(), Bitmap.Config.ARGB_8888)
+                        try {
+                            picture.eraseColor(Color.WHITE)
+                            page.render(picture, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            recognised(picture, index + 1, 1f / SCAN_SCALE)
+                        } finally {
+                            picture.recycle()
+                        }
+                    }
+                }
+            }
+        }
+
+    /** The middle of a word stands in for its baseline; a comma or a "Ç" would pull the lower edge down. */
+    private fun recognised(picture: Bitmap, page: Int, scale: Float): List<PdfWord> = PictureText.read(picture).map { word ->
+        PdfWord(word.text, page, word.left.toFloat() * scale, word.right.toFloat() * scale, word.centerY.toFloat() * scale)
+    }
 
     private class WordCollector : PDFTextStripper() {
         private val words = mutableListOf<PdfWord>()
@@ -55,5 +103,10 @@ object AnswerKeyPdfReader {
     }
 
     private const val MAX_PAGES = 30
+    private const val MAX_SCANNED_PAGES = 8
     private const val MIN_CELL_GAP = 4f
+    /** 200 dots per inch: small print stays readable and a page still fits into memory. */
+    private const val SCAN_SCALE = 2.8f
+    /** A4 in points, the unit all distances of the parser are given in. */
+    private const val PAGE_WIDTH = 595f
 }

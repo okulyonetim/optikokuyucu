@@ -24,14 +24,18 @@ object ManualAnswerKeyBuilder {
         if (document != null) {
             val groups = document.components.filterIsInstance<QuestionGroupComponent>()
             if (groups.isNotEmpty()) {
-                return groups.map { group ->
+                // On bought forms one lesson may be printed in several parts, for example five rows each.
+                return groups.groupBy { it.questionIdPrefix.ifBlank { it.id } }.values.map { parts ->
+                    val first = parts.first()
                     ManualAnswerSection(
-                        id = group.id,
-                        label = group.label.ifBlank { group.id },
-                        questionIds = (0 until group.questionCount).map { index ->
-                            DesignerTemplateCompiler.questionReadId(group, group.startQuestion + index)
+                        id = first.id,
+                        label = first.label.ifBlank { first.id },
+                        questionIds = parts.flatMap { group ->
+                            (0 until group.questionCount).map { index ->
+                                DesignerTemplateCompiler.questionReadId(group, group.startQuestion + index)
+                            }
                         },
-                        allowedChoices = group.choices.toSet()
+                        allowedChoices = parts.flatMapTo(linkedSetOf()) { it.choices }
                     )
                 }
             }

@@ -2,16 +2,13 @@ package com.okulyonetim.optikokuyucu.omr.gallery
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
 import android.net.Uri
-import android.os.Build
 import com.okulyonetim.optikokuyucu.omr.bubble.BubbleReadResult
 import com.okulyonetim.optikokuyucu.omr.bubble.CanonicalBubbleReader
 import com.okulyonetim.optikokuyucu.omr.bubble.toGrayImageOrNull
 import com.okulyonetim.optikokuyucu.omr.fiducial.FiducialDetectionResult
 import com.okulyonetim.optikokuyucu.omr.fiducial.OpenCvFiducialDetector
-import com.okulyonetim.optikokuyucu.omr.fiducial.PrintedForms
+import com.okulyonetim.optikokuyucu.omr.fiducial.isBought
 import com.okulyonetim.optikokuyucu.omr.geometry.CanonicalHomographySolver
 import com.okulyonetim.optikokuyucu.omr.geometry.CanonicalImageRectifier
 import com.okulyonetim.optikokuyucu.omr.geometry.ImagePoint
@@ -38,7 +35,7 @@ object GalleryOmrReader {
         template: OmrTemplate = StandardOmrTemplate.SAMPLE_20_ABCD,
         allowFullFrameFallback: Boolean = false
     ): GalleryOmrResult {
-        val decoded = decodeBitmap(context, uri)
+        val decoded = SheetPhoto.load(context, uri, MAX_DECODE_EDGE)
         return try {
             readBitmap(decoded, template, allowFullFrameFallback)
         } finally {
@@ -107,7 +104,7 @@ object GalleryOmrReader {
                 markGridMs = markGridMs,
                 elapsedMs = nanosToMs(System.nanoTime() - startedAt),
                 canonicalLuma = canonicalLuma,
-                printedForm = PrintedForms.of(template.fiducials) != null
+                printedForm = template.isBought
             )
         } catch (error: Throwable) {
             bitmap.recycle()
@@ -128,7 +125,7 @@ object GalleryOmrReader {
         val primary = detector.detectGray(gray)
         if (primary.canonicalRegistration != null) return primary
         // Guessing the page from the paper's edges works for the app's own margins only.
-        if (PrintedForms.of(template.fiducials) != null) return primary
+        if (template.isBought) return primary
 
         val equalized = Mat()
         return try {
@@ -230,29 +227,6 @@ object GalleryOmrReader {
         )
     }
 
-    private fun decodeBitmap(context: Context, uri: Uri): Bitmap {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val source = ImageDecoder.createSource(context.contentResolver, uri)
-            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val width = info.size.width
-                val height = info.size.height
-                val longest = maxOf(width, height)
-                if (longest > MAX_DECODE_EDGE) {
-                    val scale = MAX_DECODE_EDGE.toDouble() / longest.toDouble()
-                    decoder.setTargetSize(
-                        (width * scale).toInt().coerceAtLeast(1),
-                        (height * scale).toInt().coerceAtLeast(1)
-                    )
-                }
-            }
-        } else {
-            context.contentResolver.openInputStream(uri).use { stream ->
-                requireNotNull(BitmapFactory.decodeStream(stream)) { "Görsel açılamadı." }
-            }
-        }
-    }
-
     private fun nanosToMs(value: Long): Double = value / 1_000_000.0
 
     private const val MAX_DECODE_EDGE = 2400
@@ -291,7 +265,7 @@ data class GalleryOmrResult(
     /** Stops an import whose answers would be sampled next to the bubbles instead of inside them. */
     fun requireReadable() {
         require(rectificationReady) {
-            if (printedForm) "Form bulunamadı. Kağıdın tamamı ve sol kenardaki siyah çizgiler fotoğrafta görünmeli."
+            if (printedForm) "Form bulunamadı. Kağıdın tamamı görünmeli ve fotoğraf tam üstten çekilmeli."
             else "Dört köşe işareti birlikte bulunamadı. Kağıdın dört köşesinin de görüntüde olduğundan emin olun."
         }
         require(!formMismatch) {

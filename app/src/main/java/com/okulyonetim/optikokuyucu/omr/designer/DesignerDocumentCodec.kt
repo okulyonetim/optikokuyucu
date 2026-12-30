@@ -9,13 +9,15 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import com.okulyonetim.optikokuyucu.omr.fiducial.TaughtForm
 
 object DesignerDocumentCodec {
     fun encode(document: DesignerDocument): ByteArray {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
             out.writeInt(MAGIC)
-            out.writeInt(SCHEMA_VERSION)
+            // Phones that have not been updated yet can still read every other form.
+            out.writeInt(if (document.taughtForm == null) SCHEMA_WITHOUT_TAUGHT_FORM else SCHEMA_VERSION)
             out.writeUTF(document.id)
             out.writeInt(document.version)
             out.writeUTF(document.name)
@@ -31,6 +33,10 @@ object DesignerDocumentCodec {
             out.writeInt(document.visualElements.size)
             document.visualElements.forEach { writeVisual(out, it) }
             writeFormSpec(out, document.formSpec)
+            document.taughtForm?.toBytes()?.let { taught ->
+                out.writeInt(taught.size)
+                out.write(taught)
+            }
         }
         return bytes.toByteArray()
     }
@@ -50,8 +56,11 @@ object DesignerDocumentCodec {
             val components = List(readSafeCount(input, MAX_COMPONENTS)) { readComponent(input, schema) }
             val visuals = List(readSafeCount(input, MAX_VISUALS)) { readVisual(input, schema) }
             val formSpec = if (schema >= 3) readFormSpec(input) else DesignerFormSpec.forSpace(space)
+            val taughtForm = if (schema >= 11) {
+                TaughtForm.fromBytes(ByteArray(readSafeCount(input, MAX_TAUGHT_FORM_BYTES)).also(input::readFully))
+            } else null
             require(input.available() == 0) { "Tasarım dosyasında beklenmeyen ek veri var." }
-            return DesignerDocument(id, version, name, space, fiducials, components, visuals, formSpec)
+            return DesignerDocument(id, version, name, space, fiducials, components, visuals, formSpec, taughtForm)
         }
     }
 
@@ -282,7 +291,9 @@ object DesignerDocumentCodec {
 
     private const val MAGIC = 0x4F4D5244
     private const val MIN_SUPPORTED_SCHEMA = 1
-    private const val SCHEMA_VERSION = 10
+    private const val SCHEMA_VERSION = 11
+    private const val SCHEMA_WITHOUT_TAUGHT_FORM = 10
+    private const val MAX_TAUGHT_FORM_BYTES = 2_000_000
     private const val TYPE_QUESTION_GROUP = 1
     private const val TYPE_NUMERIC_GRID = 2
     private const val TYPE_SINGLE_CHOICE = 3

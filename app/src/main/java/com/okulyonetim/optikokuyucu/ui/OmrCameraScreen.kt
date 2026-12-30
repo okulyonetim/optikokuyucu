@@ -70,7 +70,7 @@ import com.okulyonetim.optikokuyucu.camera.CameraFrameStats
 import com.okulyonetim.optikokuyucu.camera.LiveOmrReadResult
 import com.okulyonetim.optikokuyucu.omr.bubble.OmrSensitivity
 import com.okulyonetim.optikokuyucu.omr.diagnostics.OmrSelfTestResult
-import com.okulyonetim.optikokuyucu.omr.fiducial.PrintedForms
+import com.okulyonetim.optikokuyucu.omr.fiducial.isBought
 import com.okulyonetim.optikokuyucu.omr.geometry.ImagePoint
 import com.okulyonetim.optikokuyucu.omr.geometry.ImageQuadrilateral
 import com.okulyonetim.optikokuyucu.omr.template.OmrTemplate
@@ -301,7 +301,7 @@ private fun CameraPreviewContent(
         }
     }
 
-    val printedForm = remember(template) { PrintedForms.of(template.fiducials) != null }
+    val printedForm = remember(template) { template.isBought }
     val scanStateText = when {
         liveRead != null && !stats.readArmed -> "Sıradaki kağıdı göster"
         stats.trackingPhase == PageTrackingPhase.LOCKED && stats.registrationUnreliable ->
@@ -310,7 +310,7 @@ private fun CameraPreviewContent(
             "Okunamayan işaret: ${stats.unstableItems.take(5).joinToString(", ")}. Biraz yaklaş."
         stats.trackingPhase == PageTrackingPhase.LOCKED -> "Telefonu sabit tut"
         stats.trackingPhase == PageTrackingPhase.TRACKING -> "Telefonu sabit tut"
-        printedForm -> "Kağıdın tamamı ve kenarındaki siyah çizgiler görünsün"
+        printedForm -> "Kağıdın tamamı kenarlarıyla görünsün"
         else -> "Dört köşedeki işaret de görünsün"
     }
 

@@ -41,7 +41,7 @@ import com.okulyonetim.optikokuyucu.omr.designer.DesignerExamPreset
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerStarterTemplates
 import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
 import com.okulyonetim.optikokuyucu.omr.designer.QuestionGroupComponent
-import com.okulyonetim.optikokuyucu.omr.designer.printedForm
+import com.okulyonetim.optikokuyucu.omr.designer.isBought
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateDefaults
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSelection
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSource
@@ -803,7 +803,7 @@ private fun loadExamTemplateOptions(
             ),
             examMode = document.formSpec.examMode,
             examPreset = document.formSpec.examPreset,
-            printed = document.printedForm != null,
+            printed = document.isBought,
             lgsLessons = OfficialTests.hasLgsTests(document)
         )
     }
@@ -829,7 +829,7 @@ private fun loadExamTemplateOptions(
             selection = required,
             examMode = document?.formSpec?.examMode ?: DesignerExamMode.UNSPECIFIED,
             examPreset = document?.formSpec?.examPreset ?: DesignerExamPreset.CUSTOM,
-            printed = document?.printedForm != null,
+            printed = document?.isBought == true,
             lgsLessons = document?.let(OfficialTests::hasLgsTests) == true
         )
     ) + available

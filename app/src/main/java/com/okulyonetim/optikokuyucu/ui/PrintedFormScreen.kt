@@ -107,7 +107,7 @@ internal fun PrintedFormScreen(
                     PrintedFormDocuments.zafer(PrintedFormDocuments.zaferLgsLessons.map { it.copy(questionCount = PrintedFormDocuments.ZAFER_ROWS) })
                 )
             }
-            AreaPreview(document) { drawPrintedForm(form, everything, shown) }
+            AreaPreview(document.space.aspectRatio.toFloat()) { drawPrintedForm(form, everything, shown) }
         }
     }
 }

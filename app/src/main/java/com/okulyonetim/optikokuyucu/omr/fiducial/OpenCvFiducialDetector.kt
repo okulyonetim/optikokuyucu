@@ -32,7 +32,9 @@ class OpenCvFiducialDetector(
     private val template: OmrTemplate = StandardOmrTemplate.DEFAULT
 ) {
     /** Bought forms carry no markers of ours; their own print is located instead. */
-    private val printedForm = PrintedForms.of(template.fiducials)?.let { PrintedFormDetector(it, template) }
+    private val boughtForm: ((GrayImage) -> FiducialDetectionResult)? =
+        template.taughtForm?.let { TaughtFormDetector(it, template)::detect }
+            ?: PrintedForms.of(template.fiducials)?.let { PrintedFormDetector(it, template)::detect }
     private val dictionary = Objdetect.getPredefinedDictionary(Objdetect.DICT_4X4_50)
     private val parameters = DetectorParameters().apply {
         set_cornerRefinementMethod(Objdetect.CORNER_REFINE_SUBPIX)
@@ -51,13 +53,13 @@ class OpenCvFiducialDetector(
         }
 
         val buffer = plane.buffer.duplicate().apply { rewind() }
-        printedForm?.let { detector ->
+        boughtForm?.let { detect ->
             val pixels = ByteArray(image.width * image.height)
             for (row in 0 until image.height) {
                 buffer.position(row * plane.rowStride)
                 buffer.get(pixels, row * image.width, image.width)
             }
-            return detector.detect(GrayImage(image.width, image.height, pixels))
+            return detect(GrayImage(image.width, image.height, pixels))
         }
         val gray = Mat(
             image.height,
@@ -80,8 +82,8 @@ class OpenCvFiducialDetector(
         if (gray.empty() || gray.channels() != 1 || gray.cols() <= 0 || gray.rows() <= 0) {
             return FiducialDetectionResult.Empty
         }
-        printedForm?.let { detector ->
-            return gray.toGrayImageOrNull()?.let(detector::detect) ?: FiducialDetectionResult.Empty
+        boughtForm?.let { detect ->
+            return gray.toGrayImageOrNull()?.let(detect) ?: FiducialDetectionResult.Empty
         }
 
         val ids = Mat()

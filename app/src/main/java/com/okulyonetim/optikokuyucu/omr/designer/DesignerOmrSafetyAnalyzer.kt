@@ -20,6 +20,17 @@ object DesignerOmrSafetyAnalyzer {
         return issues
     }
 
+    /** A taught form only has to be complete: every bubble in it was found on the real sheet. */
+    fun analyzeTaught(document: DesignerDocument): List<ReadabilityIssue> =
+        duplicateOmrIdIssues(document) + runCatching { DesignerTemplateCompiler.compile(document) }.exceptionOrNull()?.let {
+            ReadabilityIssue(
+                severity = ReadabilitySeverity.ERROR,
+                type = ReadabilityIssueType.TEMPLATE_COMPILE_CONFLICT,
+                elementIds = emptyList(),
+                message = "Formun alanları birlikte okunamıyor: ${it.message ?: it.javaClass.simpleName}"
+            )
+        }.let(::listOfNotNull)
+
     /**
      * The printed choice letter is drawn at radius × choiceLabelScale. A capital letter is about
      * 0.72 of the font size tall and up to 0.7 wide, so its bounding box reaches 0.5 × scale of the

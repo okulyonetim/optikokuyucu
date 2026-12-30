@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -265,7 +266,8 @@ fun ProductActionSheet(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            content()
+            // The sheet is as light as a panel, so resting controls need the darker fill here too.
+            CompositionLocalProvider(LocalOnPanel provides true) { content() }
         }
     }
 }

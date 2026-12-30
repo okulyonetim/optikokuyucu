@@ -79,9 +79,9 @@ class AnswerKeyPdfParserTest {
 
     @Test
     fun `files without a usable table explain themselves`() {
-        assertTrue(failure { AnswerKeyPdfParser.parse(emptyList(), sections) }.contains("okunabilir yazı yok"))
+        assertTrue(failure { AnswerKeyPdfParser.parse(emptyList(), sections) }.contains("okunabilir yazı bulunamadı"))
         val letter = listOf(word("Sayın", 50f, 80f), word("veli", 90f, 80f), word("1", 300f, 800f))
-        assertTrue(failure { AnswerKeyPdfParser.parse(letter, sections) }.contains("cevap tablosu bulunamadı"))
+        assertTrue(failure { AnswerKeyPdfParser.parse(letter, sections) }.contains("cevap anahtarı bulunamadı"))
     }
 
     @Test

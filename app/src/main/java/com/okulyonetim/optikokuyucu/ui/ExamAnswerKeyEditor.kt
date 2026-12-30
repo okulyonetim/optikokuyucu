@@ -135,6 +135,7 @@ fun ExamAnswerKeyEditor(
     var busy by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var pendingXlsx by remember { mutableStateOf<ByteArray?>(null) }
+    var pdfReview by remember { mutableStateOf<PdfKeyReviewState?>(null) }
 
     fun matchingKey(): StoredAnswerKey? = keys.firstOrNull { key ->
         key.examId == exam.id &&
@@ -335,52 +336,54 @@ fun ExamAnswerKeyEditor(
         if (uri == null || busy) return@rememberLauncherForActivityResult
         val openBooklet = booklet
         busy = true
-        status = "PDF okunuyor…"
+        status = "Dosya okunuyor…"
         worker.execute {
-            runCatching {
+            val outcome = runCatching {
                 val file = AnswerKeyPdfReader.read(context, uri, sections)
                 val booklets = file.forBooklets(bookletChoices, openBooklet)
-                // Everything is checked before the first key is written, so no half import remains.
-                booklets.map { key ->
-                    StoredAnswerKey(
-                        answerKey = AnswerKey(template.id, template.version, key.answers),
-                        variantGridId = key.booklet?.let { bookletGridId },
-                        variantValue = key.booklet,
-                        source = AnswerKeySource.SPREADSHEET,
-                        examId = exam.id
-                    )
-                }.forEach(repository::save)
-                file to booklets
-            }.onSuccess { (file, booklets) ->
-                mainExecutor.execute {
-                    busy = false
-                    val names = booklets.mapNotNull { it.booklet }
-                    if (names.isNotEmpty() && booklet !in names) booklet = names.first()
-                    val count = booklets.map { it.answers.size }.distinct().joinToString(" ve ")
-                    val done = when (names.size) {
-                        0 -> "$count cevap aktarıldı"
-                        1 -> "${names.single()} kitapçığına $count cevap aktarıldı"
-                        else -> "${names.dropLast(1).joinToString(", ")} ve ${names.last()} kitapçığı aktarıldı, her birinde $count cevap"
-                    }
-                    val warning = file.warningFor((exam.participants.map { it.className } + exam.papers.map { it.className }))
-                    if (warning == null) {
-                        refreshKeys(done)
-                    } else {
-                        keys = examKeys()
-                        status = "$done. $warning"
-                        feedback.warning(warning)
-                        onChanged()
-                    }
-                }
-            }.onFailure { error ->
-                mainExecutor.execute {
-                    busy = false
-                    val message = "PDF aktarılamadı. ${error.message ?: error.javaClass.simpleName}"
+                PdfKeyReviewState(
+                    booklets = booklets,
+                    warning = file.warningFor(exam.participants.map { it.className } + exam.papers.map { it.className }),
+                    replaces = booklets.any { read -> examKeys().any { it.variantValue == read.booklet && it.answerKey.answers.isNotEmpty() } }
+                )
+            }
+            mainExecutor.execute {
+                busy = false
+                outcome.onSuccess {
+                    status = ""
+                    pdfReview = it
+                }.onFailure { error ->
+                    val message = "Cevaplar alınamadı. ${error.message ?: error.javaClass.simpleName}"
                     status = message
                     feedback.error(message)
                 }
             }
         }
+    }
+
+    fun saveReview(review: PdfKeyReviewState) {
+        runCatching {
+            review.booklets.map { key ->
+                StoredAnswerKey(
+                    answerKey = AnswerKey(template.id, template.version, key.answers),
+                    variantGridId = key.booklet?.let { bookletGridId },
+                    variantValue = key.booklet,
+                    source = AnswerKeySource.SPREADSHEET,
+                    examId = exam.id
+                )
+            }.forEach(repository::save)
+        }.onSuccess {
+            val names = review.booklets.mapNotNull { it.booklet }
+            if (names.isNotEmpty() && booklet !in names) booklet = names.first()
+            val count = review.booklets.map { it.answers.size }.distinct().joinToString(" ve ")
+            refreshKeys(
+                when (names.size) {
+                    0 -> "$count cevap kaydedildi"
+                    1 -> "${names.single()} kitapçığına $count cevap kaydedildi"
+                    else -> "${names.dropLast(1).joinToString(", ")} ve ${names.last()} kitapçığı kaydedildi, her birinde $count cevap"
+                }
+            )
+        }.onFailure { error -> feedback.error("Anahtar kaydedilemedi. ${error.message ?: error.javaClass.simpleName}") }
     }
 
     val xlsxLauncher = rememberLauncherForActivityResult(
@@ -528,6 +531,18 @@ fun ExamAnswerKeyEditor(
         }
     }
 
+    pdfReview?.let { review ->
+        PdfKeyReview(
+            state = review,
+            sections = sections,
+            onDismiss = { pdfReview = null },
+            onSave = {
+                pdfReview = null
+                saveReview(review)
+            }
+        )
+    }
+
     if (optionsOpen) {
         ProductActionSheet(
             title = booklet?.let { "$it kitapçığının anahtarı" } ?: "Cevap anahtarı",
@@ -549,11 +564,11 @@ fun ExamAnswerKeyEditor(
                 onClick = run { galleryPicker.launch("image/*") }
             )
             ProductSheetAction(
-                Icons.Rounded.PictureAsPdf, "PDF'den al",
+                Icons.Rounded.PictureAsPdf, "PDF veya resimden al",
                 supporting = if (bookletChoices.isEmpty()) "Yayınevinin cevap anahtarı"
                 else "Yayınevi anahtarı, tüm kitapçıklar birlikte",
                 enabled = !busy,
-                onClick = run { pdfPicker.launch(arrayOf("application/pdf")) }
+                onClick = run { pdfPicker.launch(arrayOf("application/pdf", "image/*")) }
             )
             ProductSheetAction(
                 Icons.Rounded.UploadFile, "Excel'den al",

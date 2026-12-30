@@ -93,7 +93,7 @@ internal fun BookletAreaEditorScreen(
 private fun BookletPreview(document: DesignerDocument, component: SingleChoiceComponent) {
     val preview = document.copy(components = listOf(component), visualElements = emptyList())
     val compiled = DesignerTemplateCompiler.compile(preview)
-    AreaPreview(document) {
+    AreaPreview(document.space.aspectRatio.toFloat()) {
         val sx = size.width / document.space.width.toFloat()
         val sy = size.height / document.space.height.toFloat()
         compiled.markGrids.singleOrNull()?.let { drawSingleChoice(component, it, sx, sy, OptikOverlay.formInk) }
