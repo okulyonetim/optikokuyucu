@@ -171,11 +171,11 @@ object ResultListXlsxExporter {
         fun font(size: Double, color: String, bold: Boolean) =
             "<font>${if (bold) "<b/>" else ""}<sz val=\"${plain(size)}\"/><color rgb=\"FF$color\"/><name val=\"Calibri\"/><family val=\"2\"/></font>"
         val fonts = listOf(
-            font(11.0, "181E2A", false), font(11.0, "181E2A", true), font(11.0, "FFFFFF", true),
+            font(11.0, "181E2A", false), font(11.0, "181E2A", true), font(11.0, "223354", true),
             font(18.0, "223354", true), font(10.0, "5C6575", false), font(9.0, "5C6575", false)
         )
         val fills = listOf("<patternFill patternType=\"none\"/>", "<patternFill patternType=\"gray125\"/>") +
-            listOf("223354", "DAE2EF", "F1F5FA", "FFF2D0").map {
+            listOf("D9E3F2", "E7EDF7", "F5F8FC", "FFF7E0").map {
                 "<patternFill patternType=\"solid\"><fgColor rgb=\"FF$it\"/><bgColor indexed=\"64\"/></patternFill>"
             }
         val sides = listOf("left", "right", "top", "bottom").joinToString("") { "<$it style=\"thin\"><color rgb=\"FFB4BFD1\"/></$it>" }

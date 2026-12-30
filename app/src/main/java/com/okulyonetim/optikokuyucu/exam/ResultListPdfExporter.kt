@@ -117,17 +117,17 @@ object ResultListPdfExporter {
 
         private fun drawHeader(canvas: Canvas, part: Part) {
             val middle = tableTop + HEADER_HEIGHT
-            rect(canvas, part.left, tableTop, part.right, bodyTop, NAVY)
+            rect(canvas, part.left, tableTop, part.right, bodyTop, HEADER)
             fun tall(text: String, left: Float, right: Float) = heading(canvas, text, left, right, tableTop, bodyTop)
             tall("Sıra", part.left, part.left + RANK_WIDTH)
-            strong.color = Color.WHITE
+            strong.color = NAVY
             strong.textSize = HEADER_TEXT
             canvas.drawText("Ad Soyad", part.left + RANK_WIDTH + NAME_INSET, baseline(tableTop, bodyTop, strong), strong)
             part.classColumn?.let { tall("Sınıf", it.start, it.endInclusive) }
             part.score?.let { tall(list.scoreLabel, it.start, it.endInclusive) }
             part.groups.forEach { group ->
                 heading(canvas, group.title, group.left, group.right, tableTop, middle)
-                rect(canvas, group.left, middle, group.right, bodyTop, BAND)
+                rect(canvas, group.left, middle, group.right, bodyTop, SUBHEADER)
                 listOf("D", "Y", "Net").forEachIndexed { index, label ->
                     centered(canvas, label, group.edges[index], group.edges[index + 1], baseline(middle, bodyTop, strong, 7.6f), strong, 7.6f, INK)
                 }
@@ -139,7 +139,7 @@ object ResultListPdfExporter {
             strong.textSize = HEADER_TEXT
             val words = text.split(' ')
             if (strong.measureText(text) <= right - left - 6f || words.size == 1) {
-                centered(canvas, text, left, right, baseline(top, bottom, strong), strong, HEADER_TEXT, Color.WHITE)
+                centered(canvas, text, left, right, baseline(top, bottom, strong), strong, HEADER_TEXT, NAVY)
                 return
             }
             val split = (1 until words.size).minBy { count ->
@@ -147,8 +147,8 @@ object ResultListPdfExporter {
             }
             val size = if (bottom - top < 26f) 7.2f else HEADER_TEXT
             val base = baseline(top, bottom, strong, size)
-            centered(canvas, words.take(split).joinToString(" "), left, right, base - size * 0.56f, strong, size, Color.WHITE)
-            centered(canvas, words.drop(split).joinToString(" "), left, right, base + size * 0.56f, strong, size, Color.WHITE)
+            centered(canvas, words.take(split).joinToString(" "), left, right, base - size * 0.56f, strong, size, NAVY)
+            centered(canvas, words.drop(split).joinToString(" "), left, right, base + size * 0.56f, strong, size, NAVY)
         }
 
         private fun drawRow(canvas: Canvas, part: Part, row: ResultListRow, top: Float) {
@@ -199,13 +199,13 @@ object ResultListPdfExporter {
             }
             val borders = part.groups.map { it.left } + listOfNotNull(part.classColumn?.start, part.score?.start) + listOf(part.left + RANK_WIDTH)
             borders.distinct().forEach { x ->
-                line(canvas, x, tableTop, x, bodyTop, HEADER_LINE, 0.7f)
-                line(canvas, x, bodyTop, x, end, GROUP_LINE, 0.8f)
+                line(canvas, x, tableTop, x, end, GROUP_LINE, 0.8f)
             }
             val averages = bodyTop + rowCount * pages.rowHeight
-            if (withAverages) line(canvas, part.left, averages, part.right, averages, NAVY, 1.1f)
-            stroke.color = NAVY
-            stroke.strokeWidth = 1.1f
+            if (withAverages) line(canvas, part.left, averages, part.right, averages, FRAME, 1f)
+            line(canvas, part.left, bodyTop, part.right, bodyTop, GROUP_LINE, 0.8f)
+            stroke.color = FRAME
+            stroke.strokeWidth = 1f
             canvas.drawRect(part.left, tableTop, part.right, end, stroke)
         }
 
@@ -301,10 +301,13 @@ object ResultListPdfExporter {
     private val INK = Color.rgb(24, 30, 42)
     private val NAVY = Color.rgb(34, 51, 84)
     private val MUTED = Color.rgb(92, 101, 117)
-    private val BAND = Color.rgb(218, 226, 239)
-    private val NET_TINT = Color.rgb(241, 245, 250)
-    private val SCORE_TINT = Color.rgb(255, 242, 208)
-    private val HAIRLINE = Color.rgb(208, 215, 226)
-    private val GROUP_LINE = Color.rgb(134, 148, 174)
-    private val HEADER_LINE = Color.rgb(104, 121, 154)
+    /** Only light fills: they spare the toner of the school and stay readable on a copy. */
+    private val HEADER = Color.rgb(217, 227, 242)
+    private val SUBHEADER = Color.rgb(236, 241, 249)
+    private val BAND = Color.rgb(226, 234, 246)
+    private val NET_TINT = Color.rgb(245, 248, 252)
+    private val SCORE_TINT = Color.rgb(255, 247, 224)
+    private val HAIRLINE = Color.rgb(212, 219, 230)
+    private val GROUP_LINE = Color.rgb(150, 164, 189)
+    private val FRAME = Color.rgb(92, 110, 145)
 }
