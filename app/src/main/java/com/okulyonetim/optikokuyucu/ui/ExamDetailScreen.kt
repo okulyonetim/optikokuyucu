@@ -64,6 +64,7 @@ import com.okulyonetim.optikokuyucu.omr.designer.DesignerPdfExporter
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerStarterTemplates
 import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
 import com.okulyonetim.optikokuyucu.omr.designer.pdfProfile
+import com.okulyonetim.optikokuyucu.omr.designer.printedForm
 import com.okulyonetim.optikokuyucu.omr.results.ScanRecord
 import com.okulyonetim.optikokuyucu.omr.scoring.StoredAnswerKey
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSource
@@ -220,7 +221,8 @@ fun ExamDetailScreen(
     }
     val personalizedReady = current.personalizedFormsEnabled &&
         current.participants.isNotEmpty() &&
-        personalizedDocument?.formSpec?.pdfProfile() != null
+        personalizedDocument?.formSpec?.pdfProfile() != null &&
+        personalizedDocument.printedForm == null
 
     val examRowsByScan = remember(examReport) { examReport.rows.associateBy { it.scanRecordId } }
     val classes = current.papers.map { paperClass(it, scans[it.scanRecordId]) }
@@ -414,7 +416,8 @@ fun ExamDetailScreen(
             ProductSheetAction(
                 icon = Icons.Rounded.Badge,
                 title = if (personalizedBusy) "Öğrenci formları hazırlanıyor…" else "Öğrenciye özel formlar",
-                supporting = if (current.participants.isEmpty()) "Önce katılımcı sınıfları seç."
+                supporting = if (personalizedDocument?.printedForm != null) "Bu sınavın formu hazır basılı gelir."
+                else if (current.participants.isEmpty()) "Önce katılımcı sınıfları seç."
                 else "${current.participants.size} öğrencinin adı basılı PDF",
                 enabled = personalizedReady && !personalizedBusy,
                 onClick = run { personalizedPdfLauncher.launch(personalizedFormFileName(current.name)) }

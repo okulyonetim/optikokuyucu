@@ -17,12 +17,15 @@ import com.okulyonetim.optikokuyucu.omr.results.ScanRecord
 data class OmrRecognitionBindings(
     val studentNumberGridId: String? = null,
     val classGridId: String? = null,
-    val bookletGridId: String? = null
+    val bookletGridId: String? = null,
+    /** Bought forms ask for grade and section in two columns; [classGridId] is the grade then. */
+    val sectionGridId: String? = null
 ) {
     init {
         require(studentNumberGridId?.isNotBlank() != false)
         require(classGridId?.isNotBlank() != false)
         require(bookletGridId?.isNotBlank() != false)
+        require(sectionGridId?.isNotBlank() != false)
     }
 
     /**
@@ -34,14 +37,22 @@ data class OmrRecognitionBindings(
     fun studentNumber(result: MarkGridReadResult): String? =
         studentNumberGridId?.let(result::grid)?.let(::studentNumberValue)
 
-    fun classCode(result: MarkGridReadResult): String? = value(result, classGridId)
+    fun classCode(result: MarkGridReadResult): String? =
+        withSection(value(result, classGridId), value(result, sectionGridId))
+
     fun booklet(result: MarkGridReadResult): String? = value(result, bookletGridId)
 
     fun studentNumber(record: ScanRecord): String? =
         studentNumberGridId?.let(record::grid)?.let(::studentNumberValue)
 
-    fun classCode(record: ScanRecord): String? = value(record, classGridId)
+    fun classCode(record: ScanRecord): String? =
+        withSection(value(record, classGridId), value(record, sectionGridId))
+
     fun booklet(record: ScanRecord): String? = value(record, bookletGridId)
+
+    /** "7-A"; the grade alone still tells ilkokul and ortaokul apart, a section alone tells nothing. */
+    private fun withSection(grade: String?, section: String?): String? =
+        if (grade == null || section == null) grade else "$grade-$section"
 
     private fun value(result: MarkGridReadResult, gridId: String?): String? =
         gridId?.let { result.grid(it)?.value }
@@ -101,9 +112,11 @@ object OmrRecognitionBindingsResolver {
         return OmrRecognitionBindings(
             studentNumberGridId = ids.firstOrNull { it == LEGACY_STUDENT_NUMBER }
                 ?: ids.firstOrNull { it.startsWith(DESIGNER_NUMBER_PREFIX) },
-            classGridId = ids.firstOrNull { it == LEGACY_CLASS },
+            classGridId = ids.firstOrNull { it == LEGACY_CLASS }
+                ?: ids.firstOrNull { it.startsWith(GRADE_PREFIX) },
             bookletGridId = ids.firstOrNull { it == LEGACY_BOOKLET }
-                ?: ids.firstOrNull { it.startsWith(DESIGNER_BOOKLET_PREFIX) }
+                ?: ids.firstOrNull { it.startsWith(DESIGNER_BOOKLET_PREFIX) },
+            sectionGridId = ids.firstOrNull { it.startsWith(SECTION_PREFIX) }
         )
     }
 
@@ -112,4 +125,6 @@ object OmrRecognitionBindingsResolver {
     private const val LEGACY_BOOKLET = "booklet"
     private const val DESIGNER_NUMBER_PREFIX = "number-"
     private const val DESIGNER_BOOKLET_PREFIX = "booklet-"
+    private const val GRADE_PREFIX = "grade-"
+    private const val SECTION_PREFIX = "section-"
 }

@@ -41,6 +41,7 @@ import com.okulyonetim.optikokuyucu.omr.designer.DesignerExamPreset
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerStarterTemplates
 import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
 import com.okulyonetim.optikokuyucu.omr.designer.QuestionGroupComponent
+import com.okulyonetim.optikokuyucu.omr.designer.printedForm
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateDefaults
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSelection
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSource
@@ -61,7 +62,9 @@ private data class ExamTemplateOption(
     val name: String,
     val selection: ActiveTemplateSelection,
     val examMode: DesignerExamMode = DesignerExamMode.UNSPECIFIED,
-    val examPreset: DesignerExamPreset = DesignerExamPreset.CUSTOM
+    val examPreset: DesignerExamPreset = DesignerExamPreset.CUSTOM,
+    /** Bought ready-made: read, but never printed by the app. */
+    val printed: Boolean = false
 )
 
 private data class ScoringLessonOption(
@@ -231,7 +234,7 @@ fun NewExamScreen(
         } else if (scoringType == ExamScoringType.SINGLE_SUBJECT) {
             applyScoringType(suggested.takeUnless { it == ExamScoringType.SINGLE_SUBJECT } ?: ExamScoringType.NORMAL)
         }
-        personalizedFormsEnabled = personalizedFormsEnabled &&
+        personalizedFormsEnabled = personalizedFormsEnabled && !selectedTemplate.printed &&
             selectedTemplate.selection.source == ActiveTemplateSource.DESIGNER_DOCUMENT
     }
 
@@ -283,7 +286,7 @@ fun NewExamScreen(
         .filter { student -> student.className in selectedClasses || student.identityKey in selectedStudentKeys }
         .map { student -> ExamParticipant(student.studentNumber, student.fullName, student.className) } +
         formerParticipants
-    val designerBackedForm = selectedTemplate.selection.source == ActiveTemplateSource.DESIGNER_DOCUMENT
+    val designerBackedForm = selectedTemplate.selection.source == ActiveTemplateSource.DESIGNER_DOCUMENT && !selectedTemplate.printed
     val singleSubjectExam = structureMode == ExamStructureMode.SINGLE
     val officialMebScoring = isOfficialMebType(scoringType)
     val customLessonOptions = remember(selectedTemplate.selection) {
@@ -497,7 +500,7 @@ fun NewExamScreen(
                                     selectedTemplate = option
                                     val suggested = defaultScoringTypeFor(option, structureMode)
                                     if (suggested in allowedScoringTypes) applyScoringType(suggested)
-                                    if (option.selection.source != ActiveTemplateSource.DESIGNER_DOCUMENT) personalizedFormsEnabled = false
+                                    if (option.printed || option.selection.source != ActiveTemplateSource.DESIGNER_DOCUMENT) personalizedFormsEnabled = false
                                     templateMenuOpen = false
                                 }
                             )
@@ -723,6 +726,7 @@ fun NewExamScreen(
                         Text("Öğrenciye özel form", style = MaterialTheme.typography.titleSmall)
                         Text(
                             when {
+                                selectedTemplate.printed -> "Bu form hazır basılı gelir, üzerine ad basılmaz."
                                 !designerBackedForm -> "Form editöründe hazırlanmış bir form seç."
                                 selectedParticipants.isEmpty() -> "Önce sınıf veya öğrenci seç."
                                 else -> "Ad, sınıf ve numara forma basılır."
@@ -768,7 +772,7 @@ private fun templateMeta(option: ExamTemplateOption): String {
         DesignerExamMode.UNSPECIFIED -> "Her iki yapıyla uyumlu"
     }
     val preset = option.examPreset.takeUnless { it == DesignerExamPreset.CUSTOM }?.displayName
-    return listOfNotNull(mode, preset).joinToString(" · ")
+    return listOfNotNull("Hazır basılı".takeIf { option.printed }, mode, preset).joinToString(", ")
 }
 
 /** [required] is the form an existing exam already uses; it is offered even when a newer version exists. */
@@ -796,7 +800,8 @@ private fun loadExamTemplateOptions(
                 templateVersion = document.version
             ),
             examMode = document.formSpec.examMode,
-            examPreset = document.formSpec.examPreset
+            examPreset = document.formSpec.examPreset,
+            printed = document.printedForm != null
         )
     }
 
@@ -820,7 +825,8 @@ private fun loadExamTemplateOptions(
             name = "${document?.name ?: required.templateId} · bu sınavın formu (v${required.templateVersion})",
             selection = required,
             examMode = document?.formSpec?.examMode ?: DesignerExamMode.UNSPECIFIED,
-            examPreset = document?.formSpec?.examPreset ?: DesignerExamPreset.CUSTOM
+            examPreset = document?.formSpec?.examPreset ?: DesignerExamPreset.CUSTOM,
+            printed = document?.printedForm != null
         )
     ) + available
 }

@@ -41,6 +41,8 @@ import com.okulyonetim.optikokuyucu.omr.designer.DesignerDocument
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerFormTransfer
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerStarterTemplates
 import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
+import com.okulyonetim.optikokuyucu.omr.designer.PrintedFormDocuments
+import com.okulyonetim.optikokuyucu.omr.designer.printedForm
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateDefaults
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateResolver
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSelection
@@ -91,6 +93,7 @@ fun ActiveTemplateScreen(
     var pendingExport by remember { mutableStateOf<DesignerDocument?>(null) }
     var pendingDelete by remember { mutableStateOf<DesignerDocument?>(null) }
     var pendingReadyDelete by remember { mutableStateOf<PendingReadyDelete?>(null) }
+    var openPrinted by remember { mutableStateOf<DesignerDocument?>(null) }
 
     fun refreshForms(message: String = "Form listesi yenilendi.") {
         savedDocuments = documentRepository.list()
@@ -99,6 +102,11 @@ fun ActiveTemplateScreen(
     }
 
     fun openDocument(document: DesignerDocument, mode: DesignerLibraryOpenMode) {
+        // The layout of a bought sheet cannot be edited; it has a page of its own.
+        if (document.printedForm != null) {
+            openPrinted = document
+            return
+        }
         DesignerLibraryOpenHandoff.offer(document, mode)
         onCreateForm()
     }
@@ -249,6 +257,32 @@ fun ActiveTemplateScreen(
     val readyCount = (if (readyDefaultVisible) 1 else 0) + readyStarters.size
     val totalCount = readyCount + savedDocuments.size
 
+    openPrinted?.let { document ->
+        val saved = savedDocuments.any { it.id == document.id }
+        PrintedFormScreen(
+            document = document,
+            savedName = document.name.takeIf { saved },
+            canSave = !saved || profile?.let { SchoolContentAccess.canModifyForm(ownershipStore.ownership(document), it) } ?: true,
+            onBack = { openPrinted = null },
+            onSave = { name, lessons ->
+                runCatching {
+                    documentRepository.save(
+                        PrintedFormDocuments.zafer(
+                            lessons = lessons,
+                            id = if (saved) document.id else "printed-${System.currentTimeMillis()}",
+                            name = name
+                        ).copy(version = document.version.takeIf { saved } ?: 1)
+                    )
+                }.onSuccess { stored ->
+                    refreshForms("${stored.name} kaydedildi. Sınav oluştururken seçebilirsin.")
+                    openPrinted = null
+                    feedback.success("Form kaydedildi.")
+                }.onFailure { error -> feedback.error("Form kaydedilemedi: ${error.message ?: error.javaClass.simpleName}") }
+            }
+        )
+        return
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         ProductTopBar(
             title = "Formlar",
@@ -333,7 +367,8 @@ fun ActiveTemplateScreen(
                 val key = ReadyTemplateVisibilityRepository.starterKey(document.id, document.version)
                 FormRow(
                     name = document.name,
-                    detail = "Düzenlersen kopyası oluşur",
+                    detail = if (document.printedForm != null) "Hazır basılı, yazdırman gerekmez" else "Düzenlersen kopyası oluşur",
+                    printed = document.printedForm != null,
                     shape = OptikShape.segment(index + if (defaultVisible) 1 else 0, readyRows),
                     onPreview = { openDocument(document, DesignerLibraryOpenMode.PREVIEW) },
                     onEdit = { openDocument(document, DesignerLibraryOpenMode.EDIT) },
@@ -373,6 +408,7 @@ fun ActiveTemplateScreen(
                     detail = if (isPublic) "$owner, herkese açık" else owner,
                     shape = OptikShape.segment(index, visibleSaved.size),
                     locked = !canModify,
+                    printed = document.printedForm != null,
                     onPreview = { openDocument(document, DesignerLibraryOpenMode.PREVIEW) },
                     onEdit = if (canModify) ({ openDocument(document, DesignerLibraryOpenMode.EDIT) }) else null,
                     onExport = if (canModify) ({ exportDocument(document) }) else null,
@@ -456,6 +492,7 @@ private fun FormRow(
     detail: String,
     shape: Shape,
     locked: Boolean = false,
+    printed: Boolean = false,
     onPreview: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
     onExport: (() -> Unit)? = null,
@@ -480,8 +517,12 @@ private fun FormRow(
                 Box {
                     ProductBarAction(Icons.Rounded.MoreVert, "Form seçenekleri") { open = true }
                     DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = OptikShape.md) {
-                        onPreview?.let { ProductMenuItem("Önizle", Icons.Rounded.Visibility, onClick = run(it)) }
-                        onEdit?.let { ProductMenuItem("Düzenle", Icons.Rounded.Edit, onClick = run(it)) }
+                        if (printed) {
+                            onPreview?.let { ProductMenuItem("Soru sayıları", Icons.Rounded.Edit, onClick = run(it)) }
+                        } else {
+                            onPreview?.let { ProductMenuItem("Önizle", Icons.Rounded.Visibility, onClick = run(it)) }
+                            onEdit?.let { ProductMenuItem("Düzenle", Icons.Rounded.Edit, onClick = run(it)) }
+                        }
                         onExport?.let { ProductMenuItem("Dosya olarak kaydet", Icons.Rounded.Download, onClick = run(it)) }
                         onTogglePublic?.let {
                             ProductMenuItem(

@@ -130,6 +130,7 @@ object DesignerPdfExporter {
     }
 
     private fun requireExportable(document: DesignerDocument, template: OmrTemplate) {
+        require(document.printedForm == null) { "Bu form hazır basılı gelir, uygulamadan yazdırılmaz." }
         val readability = TemplateReadabilityAnalyzer.analyze(document, template)
         require(readability.canSave) { "Template cannot be exported while readability errors exist." }
     }

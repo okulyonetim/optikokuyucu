@@ -8,6 +8,7 @@ class DesignerStarterTemplatesTest {
     @Test
     fun `starter pack keeps expected question and choice geometry`() {
         val expected = mapOf(
+            PrintedFormDocuments.ZAFER_ID to (90 to 4),
             "starter-20-abcd" to (20 to 4),
             "starter-40-abcd" to (40 to 4),
             "starter-50-abcde" to (50 to 5),

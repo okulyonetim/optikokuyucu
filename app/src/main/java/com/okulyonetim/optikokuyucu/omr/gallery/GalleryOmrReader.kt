@@ -11,6 +11,7 @@ import com.okulyonetim.optikokuyucu.omr.bubble.CanonicalBubbleReader
 import com.okulyonetim.optikokuyucu.omr.bubble.toGrayImageOrNull
 import com.okulyonetim.optikokuyucu.omr.fiducial.FiducialDetectionResult
 import com.okulyonetim.optikokuyucu.omr.fiducial.OpenCvFiducialDetector
+import com.okulyonetim.optikokuyucu.omr.fiducial.PrintedForms
 import com.okulyonetim.optikokuyucu.omr.geometry.CanonicalHomographySolver
 import com.okulyonetim.optikokuyucu.omr.geometry.CanonicalImageRectifier
 import com.okulyonetim.optikokuyucu.omr.geometry.ImagePoint
@@ -105,7 +106,8 @@ object GalleryOmrReader {
                 bubbleMs = bubbleMs,
                 markGridMs = markGridMs,
                 elapsedMs = nanosToMs(System.nanoTime() - startedAt),
-                canonicalLuma = canonicalLuma
+                canonicalLuma = canonicalLuma,
+                printedForm = PrintedForms.of(template.fiducials) != null
             )
         } catch (error: Throwable) {
             bitmap.recycle()
@@ -125,6 +127,8 @@ object GalleryOmrReader {
         val detector = OpenCvFiducialDetector(template)
         val primary = detector.detectGray(gray)
         if (primary.canonicalRegistration != null) return primary
+        // Guessing the page from the paper's edges works for the app's own margins only.
+        if (PrintedForms.of(template.fiducials) != null) return primary
 
         val equalized = Mat()
         return try {
@@ -274,7 +278,8 @@ data class GalleryOmrResult(
     val bubbleMs: Double,
     val markGridMs: Double,
     val elapsedMs: Double,
-    val canonicalLuma: ByteArray? = null
+    val canonicalLuma: ByteArray? = null,
+    val printedForm: Boolean = false
 ) {
     val markerCount: Int get() = detection.detectedMarkers.size
     val registrationReady: Boolean get() = detection.canonicalRegistration != null
@@ -286,7 +291,8 @@ data class GalleryOmrResult(
     /** Stops an import whose answers would be sampled next to the bubbles instead of inside them. */
     fun requireReadable() {
         require(rectificationReady) {
-            "Dört köşe işareti birlikte bulunamadı. Kağıdın dört köşesinin de görüntüde olduğundan emin olun."
+            if (printedForm) "Form bulunamadı. Kağıdın tamamı ve sol kenardaki siyah çizgiler fotoğrafta görünmeli."
+            else "Dört köşe işareti birlikte bulunamadı. Kağıdın dört köşesinin de görüntüde olduğundan emin olun."
         }
         require(!formMismatch) {
             "Kağıt bu optik formla eşleşmiyor. Doğru formu seçtiğinizden ve kağıdın düz olduğundan emin olun."

@@ -3,6 +3,7 @@ package com.okulyonetim.optikokuyucu.omr.designer
 /** Initial starter pack for the future form-designer template gallery. */
 object DesignerStarterTemplates {
     fun all(): List<DesignerDocument> = listOf(
+        PrintedFormDocuments.zafer(),
         questions20Abcd(),
         questions40Abcd(),
         questions50Abcde(),
