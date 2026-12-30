@@ -108,7 +108,13 @@ android {
         getByName("main") { res.srcDir(generatedNotoFontResFile) }
     }
     packaging {
-        resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            // PDFBox'ın getirdiği şifreleme kütüphanesinin kuantum sonrası tabloları; hiçbir PDF bunları kullanmaz.
+            excludes += "/org/bouncycastle/pqc/**"
+        }
+        // Güncellemeler uygulamanın içinden iner: sıkıştırılmış kütüphaneler indirmeyi yaklaşık yarıya düşürür.
+        jniLibs { useLegacyPackaging = true }
     }
 }
 

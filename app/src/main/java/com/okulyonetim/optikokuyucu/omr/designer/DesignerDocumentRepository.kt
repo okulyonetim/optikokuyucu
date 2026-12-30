@@ -163,7 +163,7 @@ class FileDesignerDocumentRepository(context: Context) : DesignerDocumentReposit
     }
 
     private fun readDocument(file: File): DesignerDocument? =
-        AtomicFiles.readOrNull(file, "Optik form") { DesignerDocumentCodec.decode(it) }
+        AtomicFiles.readCached(file, "Optik form") { DesignerDocumentCodec.decode(it) }
 
     override fun list(): List<DesignerDocument> {
         val all = listUnscoped()

@@ -27,9 +27,9 @@ import androidx.compose.ui.platform.LocalContext
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerStarterTemplates
 import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
-import com.okulyonetim.optikokuyucu.omr.scoring.AnswerKeyPdfExporter
 import com.okulyonetim.optikokuyucu.omr.scoring.FileAnswerKeyRepository
 import com.okulyonetim.optikokuyucu.omr.scoring.ManualAnswerKeyBuilder
+import com.okulyonetim.optikokuyucu.omr.scoring.MiniAnswerKeyEntry
 import com.okulyonetim.optikokuyucu.omr.scoring.MiniAnswerKeyLayout
 import com.okulyonetim.optikokuyucu.omr.scoring.MiniAnswerKeyPdfExporter
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateResolver
@@ -116,12 +116,12 @@ fun MiniAnswerKeyScreen(onBack: () -> Unit) {
             }
             if (data.booklets.isEmpty()) {
                 matching.firstOrNull { it.variantValue == null }?.let { key ->
-                    listOf(AnswerKeyPdfExporter.SheetEntry(key, exam.name, data.sections))
+                    listOf(MiniAnswerKeyEntry(key, exam.name, data.sections))
                 }.orEmpty()
             } else {
                 data.booklets.mapNotNull { booklet ->
                     matching.firstOrNull { key -> key.variantGridId == data.bookletGridId && key.variantValue == booklet }
-                        ?.let { key -> AnswerKeyPdfExporter.SheetEntry(key, exam.name, data.sections) }
+                        ?.let { key -> MiniAnswerKeyEntry(key, exam.name, data.sections) }
                 }
             }
         }

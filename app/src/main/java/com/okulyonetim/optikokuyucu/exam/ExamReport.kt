@@ -4,8 +4,6 @@ import com.okulyonetim.optikokuyucu.omr.results.ScanRecord
 import com.okulyonetim.optikokuyucu.omr.scoring.ExamScore
 import com.okulyonetim.optikokuyucu.omr.scoring.OmrScorer
 import com.okulyonetim.optikokuyucu.omr.scoring.StoredAnswerKey
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.round
 
@@ -264,108 +262,5 @@ fun examLessonDisplayName(lessonId: String): String {
             .filter { it.isNotBlank() }
             .joinToString(" ") { word -> word.replaceFirstChar { it.titlecase(Locale.forLanguageTag("tr-TR")) } }
             .ifBlank { lessonId }
-    }
-}
-
-fun examLessonDetailsText(
-    lessons: List<ExamLessonScore>,
-    names: ExamLessonNames = ExamLessonNames.Default
-): String =
-    lessons.joinToString(" | ") { lesson ->
-        buildString {
-            append(names.nameOf(lesson.lessonId))
-            append(": D ").append(lesson.correct)
-            append(" Y ").append(lesson.wrong)
-            append(" B ").append(lesson.blank)
-            append(" N ").append(formatLessonNumber(lesson.net))
-            if (lesson.weight != 1.0) {
-                append(" K ").append(formatLessonNumber(lesson.weight))
-            }
-            lesson.standardScore?.let { append(" SP ").append(formatLessonNumber(it)) }
-            lesson.weightedStandardScore?.let { append(" ASP ").append(formatLessonNumber(it)) }
-        }
-    }
-
-private fun formatLessonNumber(value: Double): String =
-    String.format(Locale("tr", "TR"), "%.2f", value)
-
-/** Excel-friendly UTF-8/semicolon CSV for one offline exam. */
-object ExamReportCsvExporter {
-    fun export(report: ExamReport): String = buildString {
-        append('\uFEFF')
-        appendLine(
-            listOf(
-                "Sıra",
-                "Öğrenci",
-                "Sınıf",
-                "Numara",
-                "Kitapçık",
-                "Tarama Tarihi",
-                "Doğru",
-                "Yanlış",
-                "Boş",
-                "Çift İşaret (yanlışa dahil)",
-                "Şüpheli",
-                "Anahtarsız",
-                "Net",
-                "Puan",
-                "Maksimum",
-                "Genel Sıra",
-                "Sınıf Sırası",
-                "Durum",
-                "Ders Detayları",
-                "Puan Notu",
-                "Kayıt ID"
-            ).joinToString(";") { escape(it) }
-        )
-
-        report.rows.forEach { row ->
-            val fields = listOf(
-                row.ordinal.toString(),
-                row.studentName,
-                row.className,
-                row.studentNumber,
-                row.bookletCode,
-                row.capturedAtEpochMs?.let(::formatDate).orEmpty(),
-                row.correct?.toString().orEmpty(),
-                row.wrong?.toString().orEmpty(),
-                row.blank?.toString().orEmpty(),
-                row.doubleMark?.toString().orEmpty(),
-                row.suspicious?.toString().orEmpty(),
-                row.noKey?.toString().orEmpty(),
-                row.net?.let(::formatNumber).orEmpty(),
-                row.points?.let(::formatNumber).orEmpty(),
-                row.maximumPoints?.let(::formatNumber).orEmpty(),
-                row.overallRank?.toString().orEmpty(),
-                row.classRank?.toString().orEmpty(),
-                statusLabel(row.status),
-                examLessonDetailsText(row.lessons, report.lessonNames),
-                row.scoreNote,
-                row.scanRecordId
-            )
-            appendLine(fields.joinToString(";") { escape(it) })
-        }
-    }
-
-    private fun statusLabel(status: ExamReportRowStatus): String = when (status) {
-        ExamReportRowStatus.SCORED -> "PUANLANDI"
-        ExamReportRowStatus.REVIEW_REQUIRED -> "KONTROL_GEREKLİ"
-        ExamReportRowStatus.NO_ANSWER_KEY -> "ANAHTAR_YOK"
-        ExamReportRowStatus.SCAN_MISSING -> "TARAMA_YOK"
-    }
-
-    private fun formatDate(epochMs: Long): String =
-        SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale("tr", "TR")).format(Date(epochMs))
-
-    private fun formatNumber(value: Double): String =
-        String.format(Locale("tr", "TR"), "%.2f", value)
-
-    private fun escape(value: String): String {
-        val escaped = value.replace("\"", "\"\"")
-        return if (escaped.any { it == ';' || it == '\n' || it == '\r' || it == '\"' }) {
-            "\"$escaped\""
-        } else {
-            escaped
-        }
     }
 }

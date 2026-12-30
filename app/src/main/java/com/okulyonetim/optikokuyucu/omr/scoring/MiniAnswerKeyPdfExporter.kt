@@ -1,5 +1,6 @@
 package com.okulyonetim.optikokuyucu.omr.scoring
 
+import com.okulyonetim.optikokuyucu.exam.REPORT_TEXT_FLAGS
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -13,7 +14,7 @@ object MiniAnswerKeyPdfExporter {
     enum class Orientation { PORTRAIT, LANDSCAPE }
 
     fun export(
-        entries: List<AnswerKeyPdfExporter.SheetEntry>,
+        entries: List<MiniAnswerKeyEntry>,
         copiesPerPage: Int,
         orientation: Orientation,
         output: OutputStream
@@ -65,7 +66,7 @@ object MiniAnswerKeyPdfExporter {
         return RectF(left, top, left + width, top + height)
     }
 
-    private fun drawEntry(canvas: Canvas, entry: AnswerKeyPdfExporter.SheetEntry, slot: RectF) {
+    private fun drawEntry(canvas: Canvas, entry: MiniAnswerKeyEntry, slot: RectF) {
         val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(90, 90, 90)
             style = Paint.Style.STROKE
@@ -143,7 +144,7 @@ object MiniAnswerKeyPdfExporter {
     }
 
     private fun buildBlocks(
-        entry: AnswerKeyPdfExporter.SheetEntry,
+        entry: MiniAnswerKeyEntry,
         maxQuestions: Int
     ): List<SectionBlock> = entry.sections.flatMap { section ->
         section.questionIds.chunked(maxQuestions).mapIndexed { index, questionIds ->
@@ -162,7 +163,7 @@ object MiniAnswerKeyPdfExporter {
 
     private fun drawBlock(
         canvas: Canvas,
-        entry: AnswerKeyPdfExporter.SheetEntry,
+        entry: MiniAnswerKeyEntry,
         block: SectionBlock,
         left: Float,
         top: Float,
@@ -227,7 +228,7 @@ object MiniAnswerKeyPdfExporter {
         }
     }
 
-    private fun textPaint(size: Float, bold: Boolean = false, color: Int = Color.BLACK) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private fun textPaint(size: Float, bold: Boolean = false, color: Int = Color.BLACK) = Paint(REPORT_TEXT_FLAGS).apply {
         this.color = color
         style = Paint.Style.FILL
         textSize = size
@@ -261,3 +262,10 @@ object MiniAnswerKeyPdfExporter {
         val columnCount: Int
     )
 }
+
+/** One booklet's key as it is printed: under the exam name, lesson by lesson. */
+data class MiniAnswerKeyEntry(
+    val key: StoredAnswerKey,
+    val title: String,
+    val sections: List<ManualAnswerSection>
+)

@@ -67,6 +67,30 @@ class ExamPaperRegistrarRosterTest {
         assertEquals("000016", record.grid("studentNumber")?.value)
     }
 
+    @Test
+    fun `zeros written behind a short number are ignored when only one student fits`() {
+        fun numberFor(read: String, vararg numbers: String): String {
+            val selection = ActiveTemplateSelection(ActiveTemplateSource.DESIGNER_DOCUMENT, "template-1", 3)
+            val exam = ExamFactory.create(
+                name = "Sınav", schoolName = "Okul", templateSelection = selection, examDateEpochDay = 1L, id = "exam-1", createdAtEpochMs = 2L
+            ).copy(participants = numbers.map { ExamParticipant(it, "ÖĞRENCİ $it", "5-A") })
+            val record = ScanRecord(
+                id = "scan-1", templateId = selection.templateId, templateVersion = selection.templateVersion, capturedAtEpochMs = 4L,
+                source = ScanSource.LIVE_CAMERA, sourceWidth = 100, sourceHeight = 100, pageConfidence = 1.0, decisionConfidence = 1.0,
+                elapsedMs = 10.0, answers = emptyList(), markGrids = listOf(studentNumberGrid(read))
+            )
+            return requireNotNull(ExamPaperRegistrar(InMemoryExamRepository(exam)).register("exam-1", record).paperForScan("scan-1")).studentNumber
+        }
+
+        assertEquals("15", numberFor("150000", "15", "16"))
+        assertEquals("150", numberFor("150000", "150", "16"))
+        // Two students fit, or somebody really has the number: nothing is guessed.
+        assertEquals("150000", numberFor("150000", "15", "150"))
+        assertEquals("1500", numberFor("1500", "15", "1500"))
+        assertEquals("10", numberFor("000010", "1", "16"))
+        assertEquals("150000", numberFor("150000", "16"))
+    }
+
     private fun studentNumberGrid(number: String): RecordedMarkGrid = RecordedMarkGrid(
         gridId = "studentNumber",
         columns = number.mapIndexed { index, digit ->

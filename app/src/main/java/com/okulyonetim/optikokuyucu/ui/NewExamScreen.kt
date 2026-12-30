@@ -386,6 +386,8 @@ fun NewExamScreen(
                         scoringConfiguration = scoringConfiguration
                     ).also(repository::save)
                 }.onSuccess { exam ->
+                    // The next exam starts with the form of this one.
+                    runCatching { FileActiveTemplateSelectionRepository(appContext).save(exam.templateSelection) }
                     feedback.success(if (existingExam == null) "Sınav kaydedildi." else "Sınav güncellendi.")
                     onSaved(exam.id)
                 }.onFailure { error ->

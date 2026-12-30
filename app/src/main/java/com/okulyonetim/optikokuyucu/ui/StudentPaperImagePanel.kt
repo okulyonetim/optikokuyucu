@@ -3,10 +3,8 @@ package com.okulyonetim.optikokuyucu.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -14,26 +12,30 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
 import com.okulyonetim.optikokuyucu.omr.results.FileScanImageRepository
@@ -50,10 +52,12 @@ import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSelection
 import com.okulyonetim.optikokuyucu.omr.template.BubbleSpec
 import com.okulyonetim.optikokuyucu.omr.template.OmrTemplate
 import com.okulyonetim.optikokuyucu.omr.template.TemplatePoint
+import com.okulyonetim.optikokuyucu.omr.template.TemplateRect
 import com.okulyonetim.optikokuyucu.ui.theme.OptikBorder
 import com.okulyonetim.optikokuyucu.ui.theme.OptikOverlay
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -63,8 +67,72 @@ private val OverlayWrongRed = OptikOverlay.wrong
 private val OverlayDoubleYellow = OptikOverlay.doubleMark
 private val OverlayInfoBlue = OptikOverlay.info
 
+/** The stored picture of a sheet and the form it was read with; either can be missing for old papers. */
+internal class SheetPicture(val image: ImageBitmap?, val template: OmrTemplate?)
+
+/** Null until the picture has been read from the phone. */
+@Composable
+internal fun rememberSheetPicture(scanRecordId: String, templateSelection: ActiveTemplateSelection): SheetPicture? {
+    val appContext = LocalContext.current.applicationContext
+    val picture by produceState<SheetPicture?>(null, scanRecordId, templateSelection) {
+        value = withContext(Dispatchers.IO) {
+            SheetPicture(
+                image = runCatching { FileScanImageRepository(appContext).load(scanRecordId) }.getOrNull()?.let { grayscaleBitmap(it).asImageBitmap() },
+                template = runCatching {
+                    ActiveOmrTemplateResolver.resolve(templateSelection, FileDesignerDocumentRepository(appContext).list())?.template
+                }.getOrNull()
+            )
+        }
+    }
+    return picture
+}
+
+/** A part of the sheet, enlarged: what the pupil really marked, next to what was read. */
+@Composable
+internal fun SheetCutout(picture: ImageBitmap, template: OmrTemplate, area: TemplateRect, description: String, modifier: Modifier = Modifier) {
+    val scaleX = picture.width / template.space.width
+    val scaleY = picture.height / template.space.height
+    val left = (area.left * scaleX).roundToInt().coerceIn(0, picture.width - 1)
+    val top = (area.top * scaleY).roundToInt().coerceIn(0, picture.height - 1)
+    val width = (area.width * scaleX).roundToInt().coerceIn(1, picture.width - left)
+    val height = (area.height * scaleY).roundToInt().coerceIn(1, picture.height - top)
+    Canvas(
+        modifier
+            .aspectRatio(width.toFloat() / height)
+            .clip(OptikShape.xs)
+            .semantics { contentDescription = description }
+    ) {
+        drawImage(
+            image = picture,
+            srcOffset = IntOffset(left, top),
+            srcSize = IntSize(width, height),
+            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+            filterQuality = FilterQuality.High
+        )
+    }
+}
+
+/** The bubbles of one question with its printed number. */
+internal fun OmrTemplate.questionArea(questionId: String): TemplateRect? {
+    val bubbles = bubbleRows.firstOrNull { it.id == questionId }?.bubbles?.takeIf { it.isNotEmpty() } ?: return null
+    val radius = bubbles.maxOf { it.radius }
+    val left = bubbles.minOf { it.center.x } - radius * 4.2
+    val right = bubbles.maxOf { it.center.x } + radius * 2.2
+    val top = bubbles.minOf { it.center.y } - radius * 1.7
+    return TemplateRect(left, top, right - left, bubbles.maxOf { it.center.y } + radius * 1.7 - top)
+}
+
+/** A number or booklet field, with the boxes above it where the pupil also writes by hand. */
+internal fun OmrTemplate.gridArea(gridId: String): TemplateRect? {
+    val marks = markGrids.firstOrNull { it.id == gridId }?.columns?.flatMap { it.marks }?.takeIf { it.isNotEmpty() } ?: return null
+    val radius = marks.maxOf { it.radius }
+    val left = marks.minOf { it.center.x } - radius * 2
+    val top = marks.minOf { it.center.y } - radius * 5
+    return TemplateRect(left, top, marks.maxOf { it.center.x } + radius * 2 - left, marks.maxOf { it.center.y } + radius * 1.7 - top)
+}
+
 /**
- * Canonical sheet plus a bubble-sized scoring overlay.
+ * Canonical sheet plus a bubble-sized scoring overlay; two fingers enlarge it.
  *
  * Visual contract:
  * - answer-key choices: green outline only
@@ -74,90 +142,40 @@ private val OverlayInfoBlue = OptikOverlay.info
  * - student/booklet information grids: subtle blue bubble-sized mark
  */
 @Composable
-fun StudentPaperImagePanel(
-    scanRecordId: String,
-    record: ScanRecord,
-    evaluations: Map<String, QuestionEvaluation>,
-    templateSelection: ActiveTemplateSelection
-) {
-    val context = LocalContext.current
-    val appContext = context.applicationContext
-    val loadedImage by produceState<Result<StoredScanImage?>?>(null, scanRecordId) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { FileScanImageRepository(appContext).load(scanRecordId) }
-        }
-    }
-    val template = remember(templateSelection) {
-        ActiveOmrTemplateResolver.resolve(
-            selection = templateSelection,
-            savedDocuments = FileDesignerDocumentRepository(appContext).list()
-        )?.template
-    }
-
-    val imageResult = loadedImage
-    if (imageResult == null) {
+internal fun StudentPaperImagePanel(sheet: SheetPicture?, record: ScanRecord, evaluations: Map<String, QuestionEvaluation>) {
+    if (sheet == null) {
         ProductLoadingState("Kağıt görüntüsü açılıyor…")
         return
     }
-    val storedImage = imageResult.getOrNull()
-    if (storedImage == null) {
+    if (sheet.image == null) {
         MissingScanImageState()
         return
     }
-
-    val imageBitmap = remember(storedImage.scanRecordId, storedImage.width, storedImage.height) {
-        grayscaleBitmap(storedImage).asImageBitmap()
-    }
-
+    val template = sheet.template
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(OptikSpacing.page),
+        modifier = Modifier.fillMaxSize().padding(horizontal = OptikSpacing.page, vertical = OptikSpacing.md),
         verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
     ) {
-        OverlayLegend()
-
-        ProductPanel(
-            modifier = Modifier.fillMaxWidth(),
-            shape = OptikShape.xs,
-            color = Color.White
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(storedImage.width.toFloat() / storedImage.height.toFloat())
-                    .background(Color.White)
-            ) {
-                Image(
-                    modifier = Modifier.fillMaxSize(),
-                    bitmap = imageBitmap,
-                    contentDescription = "Okunan optik kağıt",
-                    contentScale = ContentScale.FillBounds
-                )
-                if (template != null) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawRecognitionOverlay(
-                            template = template,
-                            record = record,
-                            evaluations = evaluations
-                        )
-                    }
-                }
-            }
-        }
-
         if (template == null) {
             ProductNotice(
                 "Bu kağıdın form sürümü artık yok; işaretler görüntünün üzerine çizilemiyor.",
                 tone = ProductBadgeTone.ORANGE
             )
         } else {
-            Text(
-                text = "Yeşil halka cevap anahtarını, dolgular öğrencinin işaretini gösterir.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            OverlayLegend()
+        }
+        SheetBoard(
+            picture = sheet.image,
+            size = Size(sheet.image.width.toFloat(), sheet.image.height.toFloat()),
+            description = "Okunan optik kağıt. İki parmakla büyüt.",
+            handle = object : SheetHandle {},
+            modifier = Modifier.weight(1f).fillMaxWidth().clip(OptikShape.md).background(quietFill())
+        ) { view ->
+            if (template != null) {
+                val right = size.width - view.origin.x - sheet.image.width * view.scale
+                val bottom = size.height - view.origin.y - sheet.image.height * view.scale
+                inset(view.origin.x, view.origin.y, right, bottom) { drawRecognitionOverlay(template, record, evaluations) }
+            }
         }
     }
 }

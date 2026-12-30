@@ -93,12 +93,28 @@ class ExamPaperRegistrar(
         studentName = identity.studentName
     ).filterNot { it.scanRecordId == recordId }
 
+    /**
+     * The number as it was read, unless nobody has it and exactly one student has it without the zeros
+     * at its end. With two such students, 15 and 150, the teacher has to decide.
+     */
+    private fun knownNumber(exam: Exam, read: String, places: Int): String {
+        val number = StudentNumber.normalize(read)
+        if (number.isBlank()) return number
+        val participants = exam.participants.map { StudentNumber.normalize(it.studentNumber) }.toSet()
+        fun exists(candidate: String) = candidate in participants ||
+            studentRepository?.list().orEmpty().any { StudentNumber.normalize(it.studentNumber) == candidate }
+        val shorter = StudentNumber.withoutFilledZeros(read, places)
+        if (shorter.isEmpty() || exists(number)) return number
+        // The class sitting the exam knows best; the whole school only counts when nobody there fits.
+        return shorter.filter { it in participants }.ifEmpty { shorter.filter(::exists) }.singleOrNull() ?: number
+    }
+
     private fun resolveIdentity(exam: Exam, record: ScanRecord): ResolvedPaperIdentity {
         val bindings = OmrRecognitionBindingsResolver.fromRecord(record)
         // Shown and stored the way the school writes it: "999", not the filled-in "000999".
-        val detectedNumber = StudentNumber.normalize(bindings.studentNumber(record).orEmpty())
         val detectedClass = bindings.classCode(record).orEmpty()
-        val normalizedNumber = StudentNumber.normalize(detectedNumber)
+        val places = bindings.studentNumberGridId?.let(record::grid)?.columns?.size ?: 0
+        val normalizedNumber = knownNumber(exam, bindings.studentNumber(record).orEmpty(), places)
         val detectedGrade = StudentSchoolIdentity.gradeLevelFromClassName(detectedClass)
 
         val participantCandidates = normalizedNumber
@@ -130,7 +146,7 @@ class ExamPaperRegistrar(
         }
 
         return ResolvedPaperIdentity(
-            studentNumber = rosterStudent?.studentNumber ?: participant?.studentNumber ?: detectedNumber,
+            studentNumber = rosterStudent?.studentNumber ?: participant?.studentNumber ?: normalizedNumber,
             studentName = rosterStudent?.fullName ?: participant?.studentName ?: "",
             className = rosterStudent?.className?.takeIf { it.isNotBlank() }
                 ?: participant?.className?.takeIf { it.isNotBlank() }

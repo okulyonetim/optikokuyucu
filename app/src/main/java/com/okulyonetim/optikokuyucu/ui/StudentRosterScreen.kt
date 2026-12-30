@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,16 +53,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import com.okulyonetim.optikokuyucu.R
-import com.okulyonetim.optikokuyucu.exam.ConfiguredExamReport
 import com.okulyonetim.optikokuyucu.exam.ConfiguredExamReportExporter
 import com.okulyonetim.optikokuyucu.exam.Exam
 import com.okulyonetim.optikokuyucu.exam.ExamPaperLink
 import com.okulyonetim.optikokuyucu.exam.ExamReport
 import com.okulyonetim.optikokuyucu.exam.ExamReportRow
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
-import com.okulyonetim.optikokuyucu.exam.ReportColumn
-import com.okulyonetim.optikokuyucu.exam.ReportPageOrientation
 import com.okulyonetim.optikokuyucu.exam.StudentProgress
+import com.okulyonetim.optikokuyucu.exam.StudentResultPdfExporter
+import com.okulyonetim.optikokuyucu.exam.StudentResultPresentationBuilder
 import com.okulyonetim.optikokuyucu.student.EschoolPdfImportPreview
 import com.okulyonetim.optikokuyucu.student.EschoolPdfImporter
 import com.okulyonetim.optikokuyucu.student.FileStudentClassRepository
@@ -209,13 +209,15 @@ fun StudentRosterScreen(
     var storedClasses by remember { mutableStateOf<List<StudentClassEntry>>(emptyList()) }
     var exams by remember { mutableStateOf<List<Exam>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var selectedClass by remember { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedClass by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var importPreview by remember { mutableStateOf<EschoolPdfImportPreview?>(null) }
     var importSourceLabel by remember { mutableStateOf("e-Okul PDF") }
     var editing by remember { mutableStateOf<StudentRosterOverview?>(null) }
+    // Coming back from a paper opens the student it was reached from.
+    var returnToStudent by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingDeleteStudent by remember { mutableStateOf<StudentRosterEntry?>(null) }
     var pendingStudentPdfBytes by remember { mutableStateOf<ByteArray?>(null) }
     var pendingStudentPdfName by remember { mutableStateOf("ogrenci-raporu.pdf") }
@@ -312,6 +314,13 @@ fun StudentRosterScreen(
     }
 
     val overviews = remember(roster, exams) { buildStudentRosterOverviews(roster, exams) }
+    LaunchedEffect(overviews) {
+        val student = overviews.firstOrNull { it.key == returnToStudent } ?: return@LaunchedEffect
+        returnToStudent = null
+        guardianName = student.guardianName
+        guardianPhone = student.guardianPhone
+        editing = student
+    }
     val classEntries = remember(roster, storedClasses) {
         (storedClasses + roster.map { StudentClassEntry(it.gradeLevel, it.branch).normalized() })
             .distinctBy { it.className }
@@ -637,27 +646,9 @@ fun StudentRosterScreen(
             }
         }
         fun exportResult(result: StudentExamResult) {
-            val config = ConfiguredExamReport(
-                report = result.report,
-                rows = listOf(result.row),
-                columns = listOf(
-                    ReportColumn.STUDENT,
-                    ReportColumn.CLASS,
-                    ReportColumn.NUMBER,
-                    ReportColumn.SCORE,
-                    ReportColumn.NET,
-                    ReportColumn.CORRECT,
-                    ReportColumn.WRONG,
-                    ReportColumn.BLANK,
-                    ReportColumn.OVERALL_RANK,
-                    ReportColumn.CLASS_RANK,
-                    ReportColumn.LESSONS
-                ),
-                orientation = ReportPageOrientation.LANDSCAPE,
-                titleSuffix = "Öğrenci Raporu"
-            )
             runCatching {
-                ConfiguredExamReportExporter.exportPdfBytes(config, reportTypeface)
+                val presentation = requireNotNull(StudentResultPresentationBuilder.build(result.report, result.row.scanRecordId))
+                StudentResultPdfExporter.exportBytes(presentation, reportTypeface)
             }.onSuccess { bytes ->
                 pendingStudentPdfBytes = bytes
                 pendingStudentPdfName = studentReportFileName(original.fullName, result.exam.name)
@@ -709,6 +700,7 @@ fun StudentRosterScreen(
                                     result = result,
                                     shape = OptikShape.segment(index, studentResults.size),
                                     onOpen = {
+                                        returnToStudent = editing?.key
                                         editing = null
                                         onOpenPaper(result.exam.id, result.row.scanRecordId)
                                     },

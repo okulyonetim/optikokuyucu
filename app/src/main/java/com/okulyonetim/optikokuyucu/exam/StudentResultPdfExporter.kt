@@ -55,30 +55,30 @@ object StudentResultPdfExporter {
         bold: Typeface
     ) {
         canvas.drawColor(Color.WHITE)
-        val brand = Color.rgb(70, 58, 166)
-        val brandSoft = Color.rgb(240, 238, 252)
-        val ink = Color.rgb(28, 32, 40)
-        val muted = Color.rgb(92, 99, 113)
-        val line = Color.rgb(211, 214, 223)
+        val brand = ReportColors.NAVY
+        val brandSoft = ReportColors.SOFT
+        val ink = ReportColors.INK
+        val muted = ReportColors.MUTED
+        val line = ReportColors.HAIRLINE
         val green = Color.rgb(61, 155, 86)
         val red = Color.rgb(211, 72, 72)
 
-        val title = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val title = Paint(REPORT_TEXT_FLAGS).apply {
             color = ink
             textSize = 11f
             typeface = bold
         }
-        val body = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val body = Paint(REPORT_TEXT_FLAGS).apply {
             color = ink
             textSize = 8.2f
             typeface = normal
         }
-        val small = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val small = Paint(REPORT_TEXT_FLAGS).apply {
             color = muted
             textSize = 7f
             typeface = normal
         }
-        val boldSmall = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val boldSmall = Paint(REPORT_TEXT_FLAGS).apply {
             color = ink
             textSize = 7.4f
             typeface = bold
@@ -121,12 +121,12 @@ object StudentResultPdfExporter {
         val xs = FloatArray(widths.size + 1)
         xs[0] = tableLeft
         widths.forEachIndexed { index, ratio -> xs[index + 1] = xs[index] + (tableRight - tableLeft) * ratio }
-        val headerPaint = Paint().apply { color = brand }
+        val headerPaint = Paint().apply { color = ReportColors.HEADER }
         val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = line; style = Paint.Style.STROKE; strokeWidth = 0.7f }
-        val headerText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE; textSize = 7.2f; typeface = bold; textAlign = Paint.Align.CENTER
+        val headerText = Paint(REPORT_TEXT_FLAGS).apply {
+            color = brand; textSize = 7.2f; typeface = bold; textAlign = Paint.Align.CENTER
         }
-        val cell = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val cell = Paint(REPORT_TEXT_FLAGS).apply {
             color = ink; textSize = 7.3f; typeface = normal; textAlign = Paint.Align.CENTER
         }
         val headers = listOf("Ders", "D", "Y", "B", "Net", "Sıralama")
@@ -148,7 +148,7 @@ object StudentResultPdfExporter {
             )
             values.indices.forEach { column ->
                 if (rowIndex % 2 == 0) {
-                    canvas.drawRect(xs[column], y, xs[column + 1], y + rowHeight, Paint().apply { color = Color.rgb(249, 249, 252) })
+                    canvas.drawRect(xs[column], y, xs[column + 1], y + rowHeight, Paint().apply { color = ReportColors.ALTERNATE })
                 }
                 canvas.drawRect(xs[column], y, xs[column + 1], y + rowHeight, border)
                 if (column == 0) {
@@ -181,7 +181,7 @@ object StudentResultPdfExporter {
             }
         }
 
-        val chartTop = totalY + 48f
+        val chartTop = totalY + rowHeight + 42f
         canvas.drawText("Ders Başarı Grafiği", chartLeft(p, left), chartTop - 13f, boldSmall)
         drawLegend(canvas, right - 122f, chartTop - 17f, "Doğru", green, small)
         drawLegend(canvas, right - 62f, chartTop - 17f, "Yanlış", red, small)

@@ -1,11 +1,13 @@
 package com.okulyonetim.optikokuyucu.exam.outcome
 
+import com.okulyonetim.optikokuyucu.exam.REPORT_TEXT_FLAGS
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import com.okulyonetim.optikokuyucu.exam.ExamReport
+import com.okulyonetim.optikokuyucu.exam.ReportColors
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -141,14 +143,14 @@ object OutcomeReportPdfExporter {
     }
 
     private class Style(normal: Typeface, bold: Typeface) {
-        val title = text(15f, Color.BLACK, bold)
-        val body = text(9f, Color.rgb(40, 40, 40), normal)
+        val title = text(15f, ReportColors.NAVY, bold)
+        val body = text(9f, ReportColors.INK, normal)
         val strong = text(9f, Color.BLACK, bold)
-        val header = text(9f, Color.WHITE, bold)
+        val header = text(9f, ReportColors.NAVY, bold)
         val fill = Paint().apply { style = Paint.Style.FILL }
-        val line = Paint().apply { color = Color.rgb(205, 205, 205); strokeWidth = 0.6f }
+        val line = Paint().apply { color = ReportColors.HAIRLINE; strokeWidth = 0.6f }
 
-        private fun text(size: Float, color: Int, face: Typeface) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private fun text(size: Float, color: Int, face: Typeface) = Paint(REPORT_TEXT_FLAGS).apply {
             textSize = size
             this.color = color
             typeface = face
@@ -169,6 +171,6 @@ object OutcomeReportPdfExporter {
     private const val OUTCOME_WIDTH = QUESTION_LEFT - LEFT
     private const val LINE_HEIGHT = 12f
     private const val MAX_LINES = 4
-    private val HEADER_FILL = Color.rgb(20, 91, 70)
+    private val HEADER_FILL = ReportColors.HEADER
     private val MISSING_FILL = Color.rgb(253, 238, 232)
 }

@@ -90,7 +90,9 @@ fun ExamDetailScreen(
     onBack: () -> Unit,
     onScan: () -> Unit,
     onOpenPaper: (String) -> Unit,
-    onOpenReports: () -> Unit
+    onOpenReports: () -> Unit,
+    /** Her artışta sınav yeniden okunur. */
+    refreshGeneration: Int = 0
 ) {
     val context = LocalContext.current
     val feedback = LocalAppFeedback.current
@@ -104,8 +106,8 @@ fun ExamDetailScreen(
     val confirmations = remember(context) { ExamReviewConfirmationStore(appContext) }
     // Coming back from a paper must return to the list it was opened from.
     var tab by rememberSaveable(examId) { mutableStateOf(ExamDetailTab.PAPERS) }
-    var query by remember { mutableStateOf("") }
-    var classFilter by remember { mutableStateOf<String?>(null) }
+    var query by rememberSaveable(examId) { mutableStateOf("") }
+    var classFilter by rememberSaveable(examId) { mutableStateOf<String?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var editing by rememberSaveable(examId) { mutableStateOf(false) }

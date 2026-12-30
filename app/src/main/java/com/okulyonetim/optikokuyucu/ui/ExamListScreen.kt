@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -64,8 +65,7 @@ private enum class ExamListSubScreen { LIST, EDIT, REPORT, PARENT_SHARE }
 @Composable
 fun ExamListScreen(
     onNewExam: () -> Unit,
-    onOpenExam: (String) -> Unit,
-    onOpenTools: () -> Unit
+    onOpenExam: (String) -> Unit
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -80,8 +80,8 @@ fun ExamListScreen(
     var localExams by remember { mutableStateOf<List<Exam>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
     var cloudCatalog by remember { mutableStateOf(catalogStore.list()) }
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(ExamListFilter.ALL) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(ExamListFilter.ALL) }
     var subScreen by remember { mutableStateOf(ExamListSubScreen.LIST) }
     var actionExamId by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<SchoolExamListItem?>(null) }

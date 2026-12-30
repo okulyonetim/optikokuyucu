@@ -342,7 +342,7 @@ class SchoolPortalClient(
     fun ensureIdToken(): String {
         val current = requireNotNull(session) { "Önce Okul Yönetim hesabıyla giriş yapın." }
         val tokens = current.tokens ?: error("Çevrimiçi oturum bilgisi bulunamadı.")
-        if (tokens.idToken.isNotBlank() && tokens.expiresAtEpochMs > System.currentTimeMillis() + 60_000L) {
+        if (SchoolTokenPolicy.canReuseIdToken(tokens, System.currentTimeMillis())) {
             return tokens.idToken
         }
         if (tokens.refreshToken.isBlank()) error("Oturum yenileme bilgisi bulunamadı.")

@@ -47,7 +47,6 @@ import com.okulyonetim.optikokuyucu.omr.designer.PrintedFormDocuments
 import com.okulyonetim.optikokuyucu.omr.designer.isBought
 import com.okulyonetim.optikokuyucu.omr.designer.printedForm
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateDefaults
-import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateResolver
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSelection
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSource
 import com.okulyonetim.optikokuyucu.omr.template.FileActiveTemplateSelectionRepository
@@ -70,9 +69,7 @@ private data class PendingReadyDelete(val name: String, val key: String)
 
 @Composable
 fun ActiveTemplateScreen(
-    onBack: () -> Unit,
-    onCreateForm: () -> Unit = {},
-    rootTab: Boolean = false
+    onCreateForm: () -> Unit
 ) {
     val context = LocalContext.current
     val feedback = LocalAppFeedback.current
@@ -88,7 +85,6 @@ fun ActiveTemplateScreen(
     val starters = remember { DesignerStarterTemplates.all() }
 
     var savedDocuments by remember { mutableStateOf(documentRepository.list()) }
-    var selected by remember { mutableStateOf(selectionRepository.load()) }
     var hiddenReadyKeys by remember { mutableStateOf(visibilityRepository.hiddenKeys()) }
     var status by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
@@ -156,25 +152,6 @@ fun ActiveTemplateScreen(
         }
     }
 
-    val resolved = ActiveOmrTemplateResolver.resolveOrDefault(
-        selection = selected,
-        savedDocuments = savedDocuments,
-        starterDocuments = starters
-    )
-
-    fun choose(selection: ActiveTemplateSelection, name: String) {
-        runCatching { selectionRepository.save(selection) }
-            .onSuccess {
-                selected = selection
-                status = "$name aktif form olarak seçildi."
-                feedback.success("Aktif form güncellendi.")
-            }
-            .onFailure { error ->
-                status = "Form seçilemedi: ${error.message ?: error.javaClass.simpleName}"
-                feedback.error(status)
-            }
-    }
-
     fun exportDocument(document: DesignerDocument) {
         pendingExport = document
         exportLauncher.launch(DesignerFormTransfer.fileName(document))
@@ -198,11 +175,6 @@ fun ActiveTemplateScreen(
     }
 
     fun requestReadyDelete(name: String, key: String, selection: ActiveTemplateSelection) {
-        if (resolved.selection == selection) {
-            status = "$name aktif form. Silmeden önce başka bir formu aktif seçin."
-            feedback.warning(status)
-            return
-        }
         val linkedExamCount = examRepository.list().count { it.templateSelection == selection }
         if (linkedExamCount > 0) {
             status = "$name $linkedExamCount sınavda kullanılıyor. Bu sınavların formunu değiştirdikten sonra silinebilir."
@@ -315,7 +287,6 @@ fun ActiveTemplateScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         ProductTopBar(
             title = "Formlar",
-            onBack = onBack.takeUnless { rootTab },
             actions = {
                 ProductBarAction(Icons.Rounded.UploadFile, "Form dosyası al") {
                     importLauncher.launch(arrayOf(DesignerFormTransfer.MIME_TYPE, "application/*"))
@@ -332,7 +303,7 @@ fun ActiveTemplateScreen(
                         feedback.info(status)
                     }
                 }
-                if (rootTab) ProductThemeToggle()
+                ProductThemeToggle()
             }
         )
 
@@ -492,7 +463,6 @@ fun ActiveTemplateScreen(
             destructive = true,
             onConfirm = {
                 val selection = documentSelection(document)
-                val wasSelected = selected == selection
                 pendingDelete = null
                 scope.launch {
                     val outcome = runCatching {
@@ -500,10 +470,7 @@ fun ActiveTemplateScreen(
                     }
                     outcome.onSuccess { cloud ->
                         savedDocuments = documentRepository.list()
-                        if (wasSelected) {
-                            runCatching { selectionRepository.save(ActiveOmrTemplateDefaults.selection) }
-                            selected = ActiveOmrTemplateDefaults.selection
-                        }
+                        if (selectionRepository.load() == selection) runCatching { selectionRepository.reset() }
                         status = if (cloud == CloudDeletion.QUEUED) {
                             "${document.name} telefondan silindi. Buluttaki kopyası bağlantı kurulunca kendiliğinden silinecek."
                         } else {

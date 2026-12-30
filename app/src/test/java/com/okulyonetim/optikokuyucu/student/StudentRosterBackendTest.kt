@@ -132,28 +132,4 @@ class StudentRosterBackendTest {
         assertEquals("05320000000", decoded.guardianPhone)
         assertEquals(456L, decoded.updatedAtEpochMs)
     }
-
-    @Test
-    fun `dynamic result message resolves supported placeholders`() {
-        val rendered = StudentResultMessageTemplate.render(
-            template = "{veliAdi}: {ogrenciAdi} {sinif} {sinavAdi} D:{dogru} Y:{yanlis} B:{bos} Net:{net}",
-            values = StudentResultMessageValues(
-                studentName = "ALİ TEST",
-                studentNumber = "16",
-                className = "5-A",
-                guardianName = "VELİ TEST",
-                examName = "Deneme 1",
-                correct = 15,
-                wrong = 3,
-                blank = 2,
-                doubleMark = 0,
-                suspicious = 0,
-                net = 14.25
-            )
-        )
-
-        assertEquals("VELİ TEST: ALİ TEST 5-A Deneme 1 D:15 Y:3 B:2 Net:14,25", rendered)
-        assertTrue(StudentResultMessageTemplate.placeholders.contains("{ogrenciAdi}"))
-        assertTrue(StudentResultMessageTemplate.placeholders.contains("{sinavAdi}"))
-    }
 }

@@ -257,13 +257,13 @@ object AnswerKeyXlsxExporter {
         "<fonts count=\"3\">" +
         "<font><sz val=\"11\"/><name val=\"Calibri\"/><family val=\"2\"/></font>" +
         "<font><b/><sz val=\"16\"/><color rgb=\"FF1F1F1F\"/><name val=\"Calibri\"/></font>" +
-        "<font><b/><sz val=\"11\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font>" +
+        "<font><b/><sz val=\"11\"/><color rgb=\"FF223354\"/><name val=\"Calibri\"/></font>" +
         "</fonts>" +
         "<fills count=\"4\">" +
         "<fill><patternFill patternType=\"none\"/></fill>" +
         "<fill><patternFill patternType=\"gray125\"/></fill>" +
         "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFE8EEF7\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
-        "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF2F5597\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
+        "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFD9E3F2\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
         "</fills>" +
         "<borders count=\"2\">" +
         "<border><left/><right/><top/><bottom/><diagonal/></border>" +

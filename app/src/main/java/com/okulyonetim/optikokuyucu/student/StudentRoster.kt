@@ -20,6 +20,17 @@ object StudentNumber {
         if (digits.isEmpty()) return ""
         return digits.trimStart('0').ifEmpty { "0" }
     }
+
+    /**
+     * Numbers meant by a pupil who wrote 15 from the left and filled the empty places with zeros:
+     * "150000" can be 15000, 1500, 150 or 15. Which of them exists only the student list can tell.
+     * [places] is the length of the number field; "000010" and "10" at its end are written properly.
+     */
+    fun withoutFilledZeros(raw: String, places: Int): List<String> {
+        val digits = raw.trim().filter(Char::isDigit)
+        if (digits.length != places || digits.startsWith("0")) return emptyList()
+        return (1..digits.takeLastWhile { it == '0' }.length).map(digits::dropLast)
+    }
 }
 
 /**

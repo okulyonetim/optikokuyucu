@@ -89,7 +89,7 @@ class FileExamRepository(context: Context) : ExamRepository {
     override fun load(id: String): Exam? {
         val file = fileFor(id)
         if (!file.isFile) return null
-        return AtomicFiles.readOrNull(file, "Sınav kaydı") { ExamCodec.decode(it) }
+        return AtomicFiles.readCached(file, "Sınav kaydı") { ExamCodec.decode(it) }
             ?.takeIf { it.id == id }
             ?.let(ExamPaperDeduplication::collapse)
     }
@@ -112,7 +112,7 @@ class FileExamRepository(context: Context) : ExamRepository {
     internal fun listAllAccounts(): List<Exam> = directory
         .listFiles { file -> file.isFile && file.name.endsWith(FILE_SUFFIX) }
         .orEmpty()
-        .mapNotNull { file -> AtomicFiles.readOrNull(file, "Sınav kaydı") { ExamCodec.decode(it) } }
+        .mapNotNull { file -> AtomicFiles.readCached(file, "Sınav kaydı") { ExamCodec.decode(it) } }
         .map(ExamPaperDeduplication::collapse)
 
     override fun delete(id: String): Boolean {

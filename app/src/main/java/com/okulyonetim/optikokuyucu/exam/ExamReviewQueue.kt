@@ -4,6 +4,7 @@ import android.content.Context
 import com.okulyonetim.optikokuyucu.omr.results.ScanRecord
 import com.okulyonetim.optikokuyucu.omr.scoring.StoredAnswerKey
 import com.okulyonetim.optikokuyucu.omr.template.OmrRecognitionBindingsResolver
+import com.okulyonetim.optikokuyucu.student.StudentNumber
 
 /** One paper a person should look at, with the reasons in plain words. */
 data class ExamReviewItem(
@@ -47,8 +48,14 @@ object ExamReviewQueue {
                     missingFrom && exam.participants.none { it.matches(exam, link) } ->
                         confirmable += "Bu sınavın katılımcı listesinde değil"
                 }
+                val bindings = OmrRecognitionBindingsResolver.fromRecord(record)
+                val read = bindings.studentNumber(record).orEmpty()
+                val places = bindings.studentNumberGridId?.let(record::grid)?.columns?.size ?: 0
+                if (row.studentNumber in StudentNumber.withoutFilledZeros(read, places)) {
+                    confirmable += "Kağıtta $read yazıyor, ${row.studentNumber} numaralı öğrenci sayıldı"
+                }
                 if (row.status == ExamReportRowStatus.NO_ANSWER_KEY && examKeys.isNotEmpty()) {
-                    val hasBookletArea = OmrRecognitionBindingsResolver.fromRecord(record).bookletGridId != null
+                    val hasBookletArea = bindings.bookletGridId != null
                     blocking += if (hasBookletArea && row.bookletCode.isBlank()) {
                         "Kitapçık türü okunamadı"
                     } else {

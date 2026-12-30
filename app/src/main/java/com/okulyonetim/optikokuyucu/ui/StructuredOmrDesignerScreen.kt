@@ -92,9 +92,8 @@ import kotlinx.coroutines.withContext
 
 private const val DRAFT_AUTOSAVE_DELAY_MS = 1_000L
 
-@Suppress("UNUSED_PARAMETER")
 @Composable
-fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit, onOpenAdvanced: () -> Unit) {
+fun StructuredOmrDesignerScreen(openCvReady: Boolean, onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val feedback = LocalAppFeedback.current
     val repository = remember(context) { FileDesignerDocumentRepository(context.applicationContext) }

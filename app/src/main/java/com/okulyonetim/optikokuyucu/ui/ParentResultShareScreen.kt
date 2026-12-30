@@ -31,9 +31,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.res.ResourcesCompat
+import com.okulyonetim.optikokuyucu.R
 import com.okulyonetim.optikokuyucu.exam.ExamReport
-import com.okulyonetim.optikokuyucu.exam.ExamReportPdfExporter
 import com.okulyonetim.optikokuyucu.exam.ExamReportRow
+import com.okulyonetim.optikokuyucu.exam.StudentResultPdfExporter
+import com.okulyonetim.optikokuyucu.exam.StudentResultPresentation
+import com.okulyonetim.optikokuyucu.exam.StudentResultPresentationBuilder
 import com.okulyonetim.optikokuyucu.student.FileStudentRosterRepository
 import com.okulyonetim.optikokuyucu.student.StudentNumber
 import com.okulyonetim.optikokuyucu.student.StudentRosterEntry
@@ -41,7 +45,6 @@ import com.okulyonetim.optikokuyucu.student.StudentSchoolIdentity
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
-import java.io.ByteArrayOutputStream
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -155,7 +158,6 @@ fun ParentResultShareScreen(examId: String, onBack: () -> Unit) {
             } else {
                 itemsIndexed(filtered, key = { _, item -> item.row.scanRecordId }) { index, item ->
                     ParentResultRow(
-                        examName = exam.name,
                         report = report,
                         item = item,
                         shape = OptikShape.segment(index, filtered.size),
@@ -173,7 +175,6 @@ fun ParentResultShareScreen(examId: String, onBack: () -> Unit) {
 
 @Composable
 private fun ParentResultRow(
-    examName: String,
     report: ExamReport,
     item: ParentShareItem,
     shape: Shape,
@@ -186,8 +187,9 @@ private fun ParentResultRow(
     val context = LocalContext.current
     val row = item.row
     val roster = item.roster
-    val message = remember(row, roster, includeScore, includeRank, includeDyb, includeLessons) {
-        composeParentMessage(examName, report, row, roster, includeScore, includeRank, includeDyb, includeLessons)
+    val result = remember(report, row.scanRecordId) { requireNotNull(StudentResultPresentationBuilder.build(report, row.scanRecordId)) }
+    val message = remember(result, roster, includeScore, includeRank, includeDyb, includeLessons) {
+        parentMessage(result, roster?.guardianName.orEmpty(), includeScore, includeRank, includeDyb, includeLessons)
     }
     val phone = roster?.guardianPhone.orEmpty()
     val ready = phone.isNotBlank()
@@ -243,7 +245,7 @@ private fun ParentResultRow(
                 ProductSecondaryButton(
                     modifier = Modifier.weight(1f),
                     onClick = {
-                        sharePersonalPdf(context, report, row, message)
+                        sharePersonalPdf(context, result, message)
                             .onSuccess { onStatus("Kişisel PDF paylaşımı açıldı: ${row.studentName}") }
                             .onFailure { onStatus("PDF paylaşılamadı: ${it.message ?: it.javaClass.simpleName}") }
                     }
@@ -267,40 +269,34 @@ private fun findRosterEntry(row: ExamReportRow, roster: List<StudentRosterEntry>
     return byNumber.firstOrNull { it.fullName.trim().lowercase(Locale.forLanguageTag("tr-TR")) == normalizedName }
 }
 
-private fun composeParentMessage(
-    examName: String,
-    report: ExamReport,
-    row: ExamReportRow,
-    roster: StudentRosterEntry?,
+/** The message as the parent reads it in WhatsApp: one fact a line. */
+internal fun parentMessage(
+    result: StudentResultPresentation,
+    guardianName: String,
     includeScore: Boolean,
     includeRank: Boolean,
     includeDyb: Boolean,
     includeLessons: Boolean
-): String = buildString {
-    val guardian = roster?.guardianName?.takeIf(String::isNotBlank)?.let { " $it" }.orEmpty()
-    append("Sayın Velimiz$guardian, ")
-    append(row.studentName.ifBlank { "öğrencimizin" })
-    append(" · ").append(examName).append(" sonucu")
-    if (includeScore) {
-        row.points?.let { append(" · Puan ").append(parentNumber(it)) }
-        row.net?.let { append(" · Net ").append(parentNumber(it)) }
+): String {
+    val opening = listOf(
+        "Sayın Velimiz${guardianName.trim().takeIf(String::isNotEmpty)?.let { " $it" }.orEmpty()},",
+        "${result.studentName.ifBlank { "Öğrencimiz" }}, ${result.examName} sonucu:"
+    )
+    val facts = buildList {
+        if (includeScore) {
+            result.score?.let { add("${result.scoreLabel}: ${parentNumber(it)}") }
+            result.net?.let { add("Net: ${parentNumber(it)}") }
+        }
+        if (includeRank) {
+            result.overallRank?.let { add("Genel sıra: ${it.displayText}") }
+            result.classRank?.let { add("Sınıf sırası: ${it.displayText}") }
+        }
+        if (includeDyb) add("${result.correct ?: 0} doğru, ${result.wrong ?: 0} yanlış, ${result.blank ?: 0} boş")
     }
-    if (includeRank) {
-        row.overallRank?.let { append(" · Genel sıra ").append(it) }
-        row.classRank?.let { append(" · Sınıf sıra ").append(it) }
-    }
-    if (includeDyb) {
-        append(" · D/Y/B ").append(row.correct ?: 0).append('/').append(row.wrong ?: 0).append('/').append(row.blank ?: 0)
-    }
-    if (includeLessons && row.lessons.isNotEmpty()) {
-        append(" · ")
-        append(
-            row.lessons.joinToString(" | ") { lesson ->
-                "${report.lessonName(lesson.lessonId)} ${parentNumber(lesson.net)} net"
-            }
-        )
-    }
-    append(".")
+    val lessons = if (includeLessons) result.lessons.map { "${it.lessonName}: ${parentNumber(it.net)} net" } else emptyList()
+    return listOf(opening, facts, lessons, listOf(result.schoolName).filter(String::isNotBlank))
+        .filter { it.isNotEmpty() }
+        .joinToString("\n\n") { it.joinToString("\n") }
 }
 
 private fun openWhatsApp(context: android.content.Context, rawPhone: String, message: String): Result<Unit> = runCatching {
@@ -322,15 +318,10 @@ private fun openSms(context: android.content.Context, rawPhone: String, message:
     context.startActivity(intent)
 }
 
-private fun sharePersonalPdf(
-    context: android.content.Context,
-    report: ExamReport,
-    row: ExamReportRow,
-    message: String
-): Result<Unit> = runCatching {
-    val student = row.studentName.ifBlank { row.studentNumber.ifBlank { "Öğrenci" } }
-    val bytes = ByteArrayOutputStream().also { ExamReportPdfExporter.export(report.copy(rows = listOf(row)), it) }.toByteArray()
-    ReportSharing.open(context, ReportSharing.pdf(context, bytes, "$student ${report.examName} sonucu"), message)
+private fun sharePersonalPdf(context: android.content.Context, result: StudentResultPresentation, message: String): Result<Unit> = runCatching {
+    val student = result.studentName.ifBlank { result.studentNumber.ifBlank { "Öğrenci" } }
+    val bytes = StudentResultPdfExporter.exportBytes(result, ResourcesCompat.getFont(context, R.font.noto_sans))
+    ReportSharing.open(context, ReportSharing.pdf(context, bytes, "$student ${result.examName} sonucu"), message)
 }
 
 private fun normalizePhone(raw: String): String {

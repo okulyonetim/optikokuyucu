@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -54,11 +55,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import com.okulyonetim.optikokuyucu.R
+import com.okulyonetim.optikokuyucu.exam.Exam
+import com.okulyonetim.optikokuyucu.exam.ExamPaperDeduplication
 import com.okulyonetim.optikokuyucu.exam.ExamPaperLink
 import com.okulyonetim.optikokuyucu.exam.ExamPaperMetadataEditor
 import com.okulyonetim.optikokuyucu.exam.ExamPaperMetrics
 import com.okulyonetim.optikokuyucu.exam.ExamPaperRemoval
 import com.okulyonetim.optikokuyucu.exam.ExamPaperResolution
+import com.okulyonetim.optikokuyucu.exam.ExamParticipant
 import com.okulyonetim.optikokuyucu.exam.ExamReportBuilder
 import com.okulyonetim.optikokuyucu.exam.ExamScoringInference
 import com.okulyonetim.optikokuyucu.exam.ExamScoringPolicyResolver
@@ -75,7 +79,9 @@ import com.okulyonetim.optikokuyucu.omr.scoring.OmrScorer
 import com.okulyonetim.optikokuyucu.omr.scoring.QuestionEvaluation
 import com.okulyonetim.optikokuyucu.omr.scoring.QuestionEvaluationState
 import com.okulyonetim.optikokuyucu.omr.template.OmrRecognitionBindingsResolver
+import com.okulyonetim.optikokuyucu.omr.template.TemplateRect
 import com.okulyonetim.optikokuyucu.student.FileStudentRosterRepository
+import com.okulyonetim.optikokuyucu.student.StudentNumber
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
@@ -145,6 +151,7 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
     }
 
     // Numarası okunamayan kağıtta ilk iş öğrenciyi bulmaktır.
+    val sheet = rememberSheetPicture(scanRecordId, currentExam.templateSelection)
     var tab by rememberSaveable(scanRecordId) {
         mutableStateOf(if (detectedStudentNumber.isBlank()) StudentPaperTab.INFO else StudentPaperTab.RESULT)
     }
@@ -524,6 +531,8 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
                                 ?.let(workspace.lessonNames::nameOf),
                             evaluation = evaluations[answer.questionId],
                             manuallyEdited = answer.questionId in correctedQuestions,
+                            cutout = sheet?.takeIf { bubbleMark(answer, evaluations[answer.questionId]) == BubbleMark.REVIEW }
+                                ?.let { it.template?.questionArea(answer.questionId)?.let { area -> it to area } },
                             onChoiceClick = { choice ->
                                 setManualAnswer(answer.questionId, if (answer.selectedChoice == choice) null else choice)
                             },
@@ -538,6 +547,21 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
                     studentName = studentName,
                     bookletCode = bookletCode,
                     known = lookedUpStudent != null,
+                    sheet = sheet,
+                    unreadableGrid = when {
+                        lookedUpStudent == null && link.studentName.isBlank() -> recognitionBindings.studentNumberGridId
+                        bookletCode.isBlank() -> recognitionBindings.bookletGridId
+                        else -> null
+                    },
+                    // Her öğrencinin kağıdı varsa bu kağıt başkasınındır; liste boş kalır.
+                    candidates = if (lookedUpStudent == null && link.studentName.isBlank()) unreadStudents(currentExam, studentNumber, studentName) else emptyList(),
+                    onCandidate = { participant ->
+                        studentNumber = participant.studentNumber
+                        studentName = participant.studentName
+                        className = participant.className
+                        lookedUpStudent = studentRepository.findByNumber(participant.studentNumber)
+                        saveMetadata()
+                    },
                     onNumberChanged = { value ->
                         studentNumber = value.filter(Char::isDigit)
                         lookupStudent(studentNumber)
@@ -548,12 +572,7 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
                     onSave = { saveMetadata() }
                 )
 
-                StudentPaperTab.IMAGE -> StudentPaperImagePanel(
-                    scanRecordId = scanRecordId,
-                    record = record,
-                    evaluations = evaluations,
-                    templateSelection = currentExam.templateSelection
-                )
+                StudentPaperTab.IMAGE -> StudentPaperImagePanel(sheet, record, evaluations)
             }
         }
     }
@@ -566,6 +585,11 @@ private fun StudentInfoForm(
     studentName: String,
     bookletCode: String,
     known: Boolean,
+    sheet: SheetPicture?,
+    /** Okunamayan alan; kağıttaki hâli formun üstünde gösterilir. */
+    unreadableGrid: String?,
+    candidates: List<ExamParticipant>,
+    onCandidate: (ExamParticipant) -> Unit,
     onNumberChanged: (String) -> Unit,
     onClassChanged: (String) -> Unit,
     onNameChanged: (String) -> Unit,
@@ -576,6 +600,24 @@ private fun StudentInfoForm(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(OptikSpacing.page),
         verticalArrangement = Arrangement.spacedBy(OptikSpacing.md)
     ) {
+        val picture = sheet?.image
+        val area = unreadableGrid?.let { sheet?.template?.gridArea(it) }
+        if (picture != null && area != null) {
+            ProductPanel(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(OptikSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(OptikSpacing.md),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("Kağıtta böyle işaretlenmiş", modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleSmall)
+                    val wide = area.width > area.height * 1.6
+                    SheetCutout(
+                        picture, requireNotNull(sheet.template), area, "Kağıtta okunamayan alan",
+                        if (wide) Modifier.height(72.dp) else Modifier.height(210.dp)
+                    )
+                }
+            }
+        }
         ProductTextField(
             modifier = Modifier.fillMaxWidth(),
             value = studentNumber,
@@ -617,8 +659,34 @@ private fun StudentInfoForm(
             )
         }
         ProductPrimaryButton("Kaydet", onSave, Modifier.fillMaxWidth())
+        if (candidates.isNotEmpty()) {
+            ProductSectionTitle("Kağıdı okunmayan öğrenciler", supporting = "Dokununca bu kağıt o öğrenciye kaydedilir.")
+            Column(verticalArrangement = Arrangement.spacedBy(OptikSpacing.segment)) {
+                candidates.forEachIndexed { index, participant ->
+                    ProductListRow(
+                        title = participant.studentName,
+                        supporting = "${participant.className}  ${participant.studentNumber}",
+                        shape = OptikShape.segment(index, candidates.size),
+                        onClick = { onCandidate(participant) }
+                    )
+                }
+            }
+        }
     }
 }
+
+/** Sınavda kağıdı olmayan öğrenciler; yazılmaya başlanan numara veya ad listeyi daraltır. */
+private fun unreadStudents(exam: Exam, number: String, name: String): List<ExamParticipant> {
+    val left = ExamPaperDeduplication.participantsWithoutPaper(exam)
+    val typed = StudentNumber.normalize(number)
+    val narrowed = left.filter {
+        (typed.isBlank() || it.studentNumber.startsWith(typed)) && (name.isBlank() || TurkishText.matches(it.studentName, name))
+    }
+    return narrowed.ifEmpty { left }.take(MAX_CANDIDATES)
+}
+
+private val CUTOUT_HEIGHT = 40.dp
+private const val MAX_CANDIDATES = 30
 
 @Composable
 private fun QuestionAnswerRow(
@@ -627,6 +695,8 @@ private fun QuestionAnswerRow(
     lessonName: String?,
     evaluation: QuestionEvaluation?,
     manuallyEdited: Boolean,
+    /** Kağıttan kesilen satır; yalnız kontrol isteyen sorularda gösterilir. */
+    cutout: Pair<SheetPicture, TemplateRect>?,
     onChoiceClick: (String) -> Unit,
     onRestoreOriginal: () -> Unit
 ) {
@@ -642,6 +712,14 @@ private fun QuestionAnswerRow(
                     modifier = Modifier.padding(top = OptikSpacing.xs),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            cutout?.let { (sheet, area) ->
+                val picture = sheet.image ?: return@let
+                val template = sheet.template ?: return@let
+                SheetCutout(
+                    picture, template, area, "Öğrencinin kağıttaki işareti",
+                    Modifier.padding(top = OptikSpacing.sm).height(CUTOUT_HEIGHT)
                 )
             }
             Row(

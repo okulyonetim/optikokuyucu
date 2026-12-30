@@ -23,7 +23,7 @@ import com.okulyonetim.optikokuyucu.omr.scoring.StoredAnswerKey
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateDefaults
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSelection
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSource
-import com.okulyonetim.optikokuyucu.omr.template.AnswerKeyTemplateTargetResolver
+import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -34,7 +34,7 @@ class Stage15DeviceWorkflowReadinessTest {
     @Test
     fun `answer key target resolves selected historical template exactly`() {
         val document = printableDocument()
-        val resolved = AnswerKeyTemplateTargetResolver.resolve(
+        val resolved = ActiveOmrTemplateResolver.resolve(
             selection = selection(document),
             savedDocuments = listOf(document),
             starterDocuments = emptyList()
@@ -53,7 +53,7 @@ class Stage15DeviceWorkflowReadinessTest {
             templateVersion = 9
         )
 
-        val resolved = AnswerKeyTemplateTargetResolver.resolve(
+        val resolved = ActiveOmrTemplateResolver.resolve(
             selection = missing,
             savedDocuments = emptyList(),
             starterDocuments = emptyList()

@@ -168,11 +168,3 @@ object ActiveOmrTemplateResolver {
             )
     }
 }
-
-/** Convenience entry point used by production UI screens. */
-fun resolveActiveOmrTemplate(context: Context): ResolvedActiveTemplate {
-    val appContext = context.applicationContext
-    val selection = FileActiveTemplateSelectionRepository(appContext).load()
-    val savedDocuments = FileDesignerDocumentRepository(appContext).list()
-    return ActiveOmrTemplateResolver.resolveOrDefault(selection, savedDocuments)
-}

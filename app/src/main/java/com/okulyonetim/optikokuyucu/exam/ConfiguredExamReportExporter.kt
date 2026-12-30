@@ -255,23 +255,17 @@ object ConfiguredExamReportExporter {
     ) {
         canvas.drawColor(Color.WHITE)
 
-        val brand = Color.rgb(20, 91, 70)
-        val brandDark = Color.rgb(13, 68, 53)
-        val brandSoft = Color.rgb(232, 244, 239)
-        val ink = Color.rgb(27, 37, 34)
-        val muted = Color.rgb(91, 104, 99)
-        val line = Color.rgb(199, 212, 206)
-        val alternate = Color.rgb(247, 250, 249)
+        val ink = ReportColors.INK
+        val muted = ReportColors.MUTED
+        val line = ReportColors.HAIRLINE
 
-        canvas.drawRect(0f, 0f, pageWidth.toFloat(), 64f, Paint().apply { color = brand })
-
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+        val titlePaint = Paint(REPORT_TEXT_FLAGS).apply {
+            color = ReportColors.NAVY
             textSize = 16f
             typeface = boldTypeface
         }
-        val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(222, 241, 234)
+        val subtitlePaint = Paint(REPORT_TEXT_FLAGS).apply {
+            color = muted
             textSize = 8.5f
             typeface = normalTypeface
         }
@@ -286,6 +280,7 @@ object ConfiguredExamReportExporter {
             46f,
             subtitlePaint
         )
+        canvas.drawLine(22f, 60f, pageWidth - 22f, 60f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ReportColors.GROUP_LINE; strokeWidth = 1f })
 
         val averageScore = config.rows.mapNotNull { it.points }.takeIf { it.isNotEmpty() }?.average()
         val averageNet = config.rows.mapNotNull { it.net }.takeIf { it.isNotEmpty() }?.average()
@@ -299,14 +294,14 @@ object ConfiguredExamReportExporter {
         val summaryTop = 73f
         val summaryHeight = 29f
         val summaryWidth = (pageWidth - 44f - summaryGap * 2f) / 3f
-        val summaryFill = Paint().apply { color = brandSoft }
-        val summaryLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val summaryFill = Paint().apply { color = ReportColors.SOFT }
+        val summaryLabelPaint = Paint(REPORT_TEXT_FLAGS).apply {
             color = muted
             textSize = 6.5f
             typeface = boldTypeface
         }
-        val summaryValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = brand
+        val summaryValuePaint = Paint(REPORT_TEXT_FLAGS).apply {
+            color = ReportColors.NAVY
             textSize = 11f
             typeface = boldTypeface
         }
@@ -320,20 +315,20 @@ object ConfiguredExamReportExporter {
         val leaves = blocks.flatMap { it.leaves }
         val boundaries = leafBoundaries(leaves, left, right)
         val headerTopHeight = headerHeight * 0.48f
-        val headerFill = Paint().apply { color = brand }
-        val subHeaderFill = Paint().apply { color = brandDark }
+        val headerFill = Paint().apply { color = ReportColors.HEADER }
+        val subHeaderFill = Paint().apply { color = ReportColors.SUBHEADER }
         val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = line
             strokeWidth = 0.65f
             style = Paint.Style.STROKE
         }
-        val headerText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+        val headerText = Paint(REPORT_TEXT_FLAGS).apply {
+            color = ReportColors.NAVY
             textSize = if (leaves.size >= 13) 6.2f else 7.0f
             typeface = boldTypeface
             textAlign = Paint.Align.CENTER
         }
-        val cellText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val cellText = Paint(REPORT_TEXT_FLAGS).apply {
             color = ink
             textSize = when {
                 rowHeight <= 17f -> 6.2f
@@ -375,7 +370,7 @@ object ConfiguredExamReportExporter {
             leafIndex += block.leaves.size
         }
 
-        val alternateFill = Paint().apply { color = alternate }
+        val alternateFill = Paint().apply { color = ReportColors.ALTERNATE }
         rows.forEachIndexed { rowIndex, row ->
             val rowTop = top + headerHeight + rowIndex * rowHeight
             val rowBottom = rowTop + rowHeight
@@ -397,7 +392,7 @@ object ConfiguredExamReportExporter {
             }
         }
 
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val footerPaint = Paint(REPORT_TEXT_FLAGS).apply {
             color = muted
             textSize = 6.5f
             typeface = normalTypeface
@@ -680,11 +675,11 @@ object ConfiguredExamReportExporter {
   <fills count="3">
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF145B46"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFD9E3F2"/><bgColor indexed="64"/></patternFill></fill>
   </fills>
   <borders count="2">
     <border><left/><right/><top/><bottom/><diagonal/></border>
-    <border><left style="thin"><color rgb="FFD6E0DC"/></left><right style="thin"><color rgb="FFD6E0DC"/></right><top style="thin"><color rgb="FFD6E0DC"/></top><bottom style="thin"><color rgb="FFD6E0DC"/></bottom><diagonal/></border>
+    <border><left style="thin"><color rgb="FFD4DBE6"/></left><right style="thin"><color rgb="FFD4DBE6"/></right><top style="thin"><color rgb="FFD4DBE6"/></top><bottom style="thin"><color rgb="FFD4DBE6"/></bottom><diagonal/></border>
   </borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
   <cellXfs count="4">

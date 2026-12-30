@@ -200,9 +200,9 @@ class SchoolPortalMappingTest {
         val expired = SchoolAuthTokens("id-token", "refresh-token", now - 1L)
 
         assertTrue(SchoolTokenPolicy.canReuseIdToken(reusable, now))
-        assertFalse(SchoolTokenPolicy.mustRefresh(reusable, now))
-        assertTrue(SchoolTokenPolicy.mustRefresh(nearExpiry, now))
-        assertTrue(SchoolTokenPolicy.mustRefresh(expired, now))
+        assertFalse(!SchoolTokenPolicy.canReuseIdToken(reusable, now))
+        assertTrue(!SchoolTokenPolicy.canReuseIdToken(nearExpiry, now))
+        assertTrue(!SchoolTokenPolicy.canReuseIdToken(expired, now))
     }
 
     @Test

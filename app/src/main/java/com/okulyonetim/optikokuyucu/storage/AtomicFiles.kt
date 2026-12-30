@@ -37,10 +37,33 @@ object AtomicFiles {
                 output.fd.sync()
             }
             replace(temporary, target)
+            // Two versions written within one tick of the clock can look alike.
+            synchronized(decoded) { decoded.remove(target.absolutePath) }
         } catch (error: Throwable) {
             temporary.delete()
             throw error
         }
+    }
+
+    /**
+     * Same as [readOrNull] for files that many screens read again and again. An unchanged file is not
+     * decoded twice; [decode] must return something that is never modified afterwards.
+     */
+    fun <T : Any> readCached(file: File, label: String, decode: (ByteArray) -> T): T? {
+        val stamp = file.lastModified() to file.length()
+        synchronized(decoded) { decoded[file.absolutePath] }?.takeIf { it.stamp == stamp }?.let {
+            @Suppress("UNCHECKED_CAST")
+            return it.value as T
+        }
+        val value = readOrNull(file, label, decode) ?: return null
+        synchronized(decoded) { decoded[file.absolutePath] = Decoded(stamp, value) }
+        return value
+    }
+
+    private class Decoded(val stamp: Pair<Long, Long>, val value: Any)
+
+    private val decoded = object : LinkedHashMap<String, Decoded>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Decoded>): Boolean = size > MAX_DECODED
     }
 
     fun writeText(target: File, text: String) = writeBytes(target, text.toByteArray(Charsets.UTF_8))
@@ -80,6 +103,7 @@ object AtomicFiles {
         }
 
     private const val STALE_TEMP_AGE_MS = 60L * 60L * 1000L
+    private const val MAX_DECODED = 300
 }
 
 /** Logging that stays harmless in plain JVM unit tests, where android.util.Log is not mocked. */

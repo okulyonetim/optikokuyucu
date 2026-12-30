@@ -37,15 +37,12 @@ object SchoolLessonResultMapper {
     )
 }
 
-/** Small pure policies that mirror the cached-session/token decisions used by the REST client. */
+/** When a stored sign-in can still be used without asking for a new token. */
 object SchoolTokenPolicy {
     const val REFRESH_AHEAD_MS = 60_000L
 
     fun canReuseIdToken(tokens: SchoolAuthTokens, nowEpochMs: Long): Boolean =
         tokens.idToken.isNotBlank() && tokens.expiresAtEpochMs > nowEpochMs + REFRESH_AHEAD_MS
-
-    fun mustRefresh(tokens: SchoolAuthTokens, nowEpochMs: Long): Boolean =
-        !canReuseIdToken(tokens, nowEpochMs)
 }
 
 object SchoolOfflineSessionPolicy {

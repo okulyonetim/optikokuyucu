@@ -139,8 +139,6 @@ class ExamReportTest {
         assertEquals(0.0, row.lessons[0].net, 0.0001)
         assertEquals(1, row.lessons[1].correct)
         assertEquals(1.0, row.lessons[1].net, 0.0001)
-        assertTrue(examLessonDetailsText(row.lessons).contains("Matematik: D 0 Y 1 B 0 N 0,00"))
-        assertTrue(examLessonDetailsText(row.lessons).contains("Türkçe: D 1 Y 0 B 0 N 1,00"))
     }
 
     @Test
@@ -289,31 +287,6 @@ class ExamReportTest {
         assertEquals(listOf(100.0, 50.0, 50.0, 0.0), rows.map { requireNotNull(it.points) })
         assertEquals(listOf(1, 2, 2, 4), rows.map { it.overallRank })
         assertEquals(listOf(1, 2, 2, 4), rows.map { it.classRank })
-    }
-
-    @Test
-    fun `csv is bom prefixed excel friendly and includes net score ranking and lessons`() {
-        val report = ExamReportBuilder.build(
-            exam = basicExam("scan-a", studentName = "Ali; İmran"),
-            records = listOf(
-                record(
-                    id = "scan-a",
-                    booklet = "A",
-                    studentNumber = "123",
-                    answers = listOf(answer("1", RecordedAnswerState.MARKED, "A"))
-                )
-            ),
-            answerKeys = listOf(generalKey(mapOf("1" to "A"))),
-            generatedAtEpochMs = 99L
-        )
-
-        val csv = ExamReportCsvExporter.export(report)
-
-        assertTrue(csv.startsWith("\uFEFFSıra;Öğrenci;"))
-        assertTrue(csv.contains("Ders Detayları"))
-        assertTrue(csv.contains("\"Ali; İmran\""))
-        assertTrue(csv.contains("123;A;"))
-        assertTrue(csv.contains(";1;0;0;0;0;0;1,00;100,00;100,00;1;;PUANLANDI;Genel: D 1 Y 0 B 0 N 1,00;;scan-a"))
     }
 
     private fun basicExam(scanId: String, studentName: String = ""): Exam = Exam(

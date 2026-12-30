@@ -47,8 +47,8 @@ object ResultListPdfExporter {
     )
 
     internal class Sheet(private val list: ResultList, regular: Typeface, bold: Typeface) {
-        private val plain = Paint(TEXT_FLAGS).apply { typeface = regular; color = INK }
-        private val strong = Paint(TEXT_FLAGS).apply { typeface = bold; color = INK }
+        private val plain = Paint(REPORT_TEXT_FLAGS).apply { typeface = regular; color = INK }
+        private val strong = Paint(REPORT_TEXT_FLAGS).apply { typeface = bold; color = INK }
         private val fill = Paint()
         private val stroke = Paint().apply { style = Paint.Style.STROKE }
 
@@ -295,19 +295,17 @@ object ResultListPdfExporter {
     private const val CAP_HEIGHT = 0.72f
     private const val MAX_LESSONS = 8
 
-    /** Letter widths are not rounded to whole points, which would tear small text apart. */
-    private const val TEXT_FLAGS = Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
 
-    private val INK = Color.rgb(24, 30, 42)
-    private val NAVY = Color.rgb(34, 51, 84)
-    private val MUTED = Color.rgb(92, 101, 117)
+    private val INK = ReportColors.INK
+    private val NAVY = ReportColors.NAVY
+    private val MUTED = ReportColors.MUTED
     /** Only light fills: they spare the toner of the school and stay readable on a copy. */
-    private val HEADER = Color.rgb(217, 227, 242)
-    private val SUBHEADER = Color.rgb(236, 241, 249)
+    private val HEADER = ReportColors.HEADER
+    private val SUBHEADER = ReportColors.SUBHEADER
     private val BAND = Color.rgb(226, 234, 246)
     private val NET_TINT = Color.rgb(245, 248, 252)
     private val SCORE_TINT = Color.rgb(255, 247, 224)
-    private val HAIRLINE = Color.rgb(212, 219, 230)
-    private val GROUP_LINE = Color.rgb(150, 164, 189)
+    private val HAIRLINE = ReportColors.HAIRLINE
+    private val GROUP_LINE = ReportColors.GROUP_LINE
     private val FRAME = Color.rgb(92, 110, 145)
 }
