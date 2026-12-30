@@ -17,6 +17,26 @@ data class AnswerKey(
         require(answers.keys.all { it.isNotBlank() })
         require(answers.values.all { it.isNotBlank() })
     }
+
+    /** See [questionsNotAsked]. */
+    fun questionsNotAsked(questionIds: Iterable<String>): Set<String> = questionsNotAsked(questionIds, answers.keys)
+}
+
+/**
+ * Rows that are printed on the form but were not used in the exam: a 15-question test answered on a
+ * 20-question column has no answer for 16-20. Only rows after the last answer of a lesson count. A gap
+ * between two answers, or a lesson without any answer, still means that the key is not finished.
+ */
+fun questionsNotAsked(questionIds: Iterable<String>, answered: Set<String>): Set<String> {
+    fun lesson(id: String) = id.substringBeforeLast(':', missingDelimiterValue = "")
+    fun number(id: String) = id.substringAfterLast(':').toIntOrNull()
+    val lastAnswered = HashMap<String, Int>()
+    answered.forEach { id -> number(id)?.let { lastAnswered.merge(lesson(id), it, ::maxOf) } }
+    return questionIds.filterTo(LinkedHashSet()) { id ->
+        val last = lastAnswered[lesson(id)]
+        val number = number(id)
+        last != null && number != null && number > last
+    }
 }
 
 data class ScoringPolicy(
@@ -71,14 +91,17 @@ data class ExamScore(
  *
  * Answer keys may contain more than one accepted choice for a question. In that case a student
  * selecting any one accepted choice is correct. A student marking more than one choice is wrong.
+ *
+ * Rows of the form that the exam did not use ([questionsNotAsked]) are left out of the score.
  */
 object OmrScorer {
     fun score(
         read: BubbleReadResult,
         answerKey: AnswerKey,
         policy: ScoringPolicy = ScoringPolicy()
-    ): ExamScore = ExamScore(
-        read.questions.map { question ->
+    ): ExamScore {
+        val notAsked = answerKey.questionsNotAsked(read.questions.map { it.questionId })
+        return ExamScore(read.questions.filter { it.questionId !in notAsked }.map { question ->
             evaluate(
                 questionId = question.questionId,
                 state = when (question.state) {
@@ -92,8 +115,8 @@ object OmrScorer {
                 answerKey = answerKey,
                 policy = policy
             )
-        }
-    )
+        })
+    }
 
     fun score(
         record: ScanRecord,
@@ -106,8 +129,9 @@ object OmrScorer {
         require(record.templateVersion == answerKey.templateVersion) {
             "Answer key belongs to a different template version."
         }
+        val notAsked = answerKey.questionsNotAsked(record.answers.map { it.questionId })
         return ExamScore(
-            record.answers.map { answer ->
+            record.answers.filter { it.questionId !in notAsked }.map { answer ->
                 evaluate(
                     questionId = answer.questionId,
                     state = when (answer.state) {

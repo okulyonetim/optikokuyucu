@@ -236,15 +236,20 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
     }
     val metrics = score?.let(ExamPaperMetrics::from)
     val evaluations = score?.evaluations?.associateBy { it.questionId }.orEmpty()
-    val lessonPrefixes = remember(record) {
-        record.answers.mapNotNull { questionLessonPrefix(it.questionId) }.distinct()
+    // Rows of the form that this exam did not use are no questions of the student.
+    val askedAnswers = remember(record, matchingKey) {
+        val notAsked = matchingKey?.answerKey?.questionsNotAsked(record.answers.map { it.questionId }).orEmpty()
+        record.answers.filter { it.questionId !in notAsked }
+    }
+    val lessonPrefixes = remember(askedAnswers) {
+        askedAnswers.mapNotNull { questionLessonPrefix(it.questionId) }.distinct()
     }
     var selectedLesson by remember(record.id) { mutableStateOf(lessonPrefixes.firstOrNull()) }
-    val reviewAnswers = record.answers.filter {
+    val reviewAnswers = askedAnswers.filter {
         it.state == RecordedAnswerState.SUSPICIOUS || it.state == RecordedAnswerState.DOUBLE_MARK
     }
     val showOnlyReview = onlyReview && reviewAnswers.isNotEmpty()
-    val visibleAnswers = if (showOnlyReview) reviewAnswers else record.answers.filter { answer ->
+    val visibleAnswers = if (showOnlyReview) reviewAnswers else askedAnswers.filter { answer ->
         selectedLesson == null || questionLessonPrefix(answer.questionId) == selectedLesson
     }
     val title = studentName.ifBlank {
@@ -399,8 +404,8 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
         )
     }
 
-    val marks = record.answers.map { bubbleMark(it, evaluations[it.questionId]) }
-    val marksByLesson = record.answers.groupBy({ calculatedReport.lessonIdOf(it.questionId) }, { bubbleMark(it, evaluations[it.questionId]) })
+    val marks = askedAnswers.map { bubbleMark(it, evaluations[it.questionId]) }
+    val marksByLesson = askedAnswers.groupBy({ calculatedReport.lessonIdOf(it.questionId) }, { bubbleMark(it, evaluations[it.questionId]) })
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -477,7 +482,7 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
                                         }
                                     }
                                     item {
-                                        ProductFilterPill("Tümü", record.answers.size, !showOnlyReview && selectedLesson == null) {
+                                        ProductFilterPill("Tümü", askedAnswers.size, !showOnlyReview && selectedLesson == null) {
                                             onlyReview = false
                                             selectedLesson = null
                                         }

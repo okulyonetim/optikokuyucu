@@ -13,6 +13,22 @@ import org.junit.Test
 
 class OmrScoringTest {
     @Test
+    fun `rows after the last answer of a lesson were not asked`() {
+        val form = listOf("turkce", "din", "fen").flatMap { lesson -> (1..5).map { "$lesson:$it" } }
+        val key = AnswerKey("test", 1, listOf("turkce:1", "turkce:3", "din:5").associateWith { "A" })
+
+        // A gap (turkce:2) and a lesson without any answer (fen) stay open questions of the key.
+        assertEquals(setOf("turkce:4", "turkce:5"), key.questionsNotAsked(form))
+        assertEquals(setOf("turkce:4", "turkce:5"), form.toSet() - scoredIds(form, key))
+        assertEquals(setOf("matematik:24", "matematik:25"), questionsNotAsked((21..25).map { "matematik:$it" }, setOf("matematik:23")))
+        assertEquals(emptySet<String>(), questionsNotAsked(form, emptySet()))
+    }
+
+    private fun scoredIds(form: List<String>, key: AnswerKey): Set<String> = OmrScorer
+        .score(BubbleReadResult(form.map { q(it, QuestionState.SUSPICIOUS, "A", 0.5) }), key)
+        .evaluations.map { it.questionId }.toSet()
+
+    @Test
     fun `scoring preserves uncertain states and explicit penalty policy`() {
         val read = BubbleReadResult(
             listOf(
@@ -21,9 +37,11 @@ class OmrScoringTest {
                 q("3", QuestionState.BLANK, null, 0.99),
                 q("4", QuestionState.DOUBLE_MARK, null, 0.87),
                 q("5", QuestionState.SUSPICIOUS, "B", 0.52),
-                q("6", QuestionState.MARKED, "D", 0.90)
+                q("6", QuestionState.MARKED, "D", 0.90),
+                q("7", QuestionState.MARKED, "A", 0.90)
             )
         )
+        // 6 has no answer although 7 has one: the key is not finished.
         val key = AnswerKey(
             templateId = "test",
             templateVersion = 1,
@@ -32,7 +50,8 @@ class OmrScoringTest {
                 "2" to "B",
                 "3" to "C",
                 "4" to "D",
-                "5" to "B"
+                "5" to "B",
+                "7" to "A"
             )
         )
         val score = OmrScorer.score(
@@ -46,13 +65,13 @@ class OmrScoringTest {
             )
         )
 
-        assertEquals(1, score.correctCount)
+        assertEquals(2, score.correctCount)
         assertEquals(2, score.wrongCount)
         assertEquals(1, score.blankCount)
         assertEquals(1, score.doubleMarkCount)
         assertEquals(1, score.suspiciousCount)
         assertEquals(1, score.noKeyCount)
-        assertEquals(2.0, score.totalPoints, 0.001)
+        assertEquals(6.0, score.totalPoints, 0.001)
         assertFalse(score.confidentlyEvaluated)
         assertEquals(0.52, score.evaluations.first { it.questionId == "5" }.recognitionConfidence, 0.001)
     }

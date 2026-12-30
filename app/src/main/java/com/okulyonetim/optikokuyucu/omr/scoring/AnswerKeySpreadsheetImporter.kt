@@ -75,7 +75,7 @@ object AnswerKeySpreadsheetImporter {
         }
 
         require(answers.isNotEmpty()) { "Excel'de kullanılabilir Soru / Doğru Cevap satırı bulunamadı." }
-        val missing = validRows.keys - answers.keys
+        val missing = validRows.keys - answers.keys - questionsNotAsked(validRows.keys, answers.keys)
         require(missing.isEmpty()) { "Cevap anahtarı eksik. ${missing.size} soru için cevap bulunamadı." }
 
         val variantFromFile = metadata["kitapçık"]

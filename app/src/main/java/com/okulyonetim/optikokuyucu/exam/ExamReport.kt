@@ -88,7 +88,7 @@ object ExamReportBuilder {
         lessonNames: ExamLessonNames = ExamLessonNames.Default
     ): ExamReport {
         val recordsById = records.associateBy { it.id }
-        val effectiveExam = ExamScoringInference.resolve(exam, records, lessonNames)
+        val effectiveExam = ExamScoringInference.resolve(exam, records, lessonNames, answerKeys)
         val scoringPolicy = ExamScoringPolicyResolver.resolve(effectiveExam)
 
         val drafts = exam.papers.mapIndexed { index, link ->

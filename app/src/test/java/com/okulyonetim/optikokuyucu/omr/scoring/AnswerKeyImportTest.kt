@@ -37,6 +37,23 @@ class AnswerKeyImportTest {
     }
 
     @Test
+    fun shorterExamCanBeExportedAndImportedBack() {
+        val (_, template) = documentAndTemplate()
+        val rows = template.bubbleRows.dropLast(5)
+        val stored = StoredAnswerKey(
+            answerKey = AnswerKey(template.id, template.version, rows.associate { it.id to it.bubbles.first().id }),
+            source = AnswerKeySource.MANUAL,
+            createdAtEpochMs = 1L
+        )
+        val imported = AnswerKeySpreadsheetImporter.import(
+            ByteArrayInputStream(AnswerKeyXlsxExporter.export(stored)),
+            "cevap.xlsx",
+            template
+        )
+        assertEquals(stored.answerKey.answers, imported.answerKey.answers)
+    }
+
+    @Test
     fun xlsxExportPreservesBookletVariant() {
         val (_, template) = documentAndTemplate()
         val answerMap = template.bubbleRows.associate { row -> row.id to row.bubbles.last().id }

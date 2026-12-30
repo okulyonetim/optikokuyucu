@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.okulyonetim.optikokuyucu.exam.AnswerKeyPdfReader
 import com.okulyonetim.optikokuyucu.exam.Exam
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerStarterTemplates
 import com.okulyonetim.optikokuyucu.omr.designer.FileDesignerDocumentRepository
@@ -54,6 +56,7 @@ import com.okulyonetim.optikokuyucu.omr.scoring.AnswerKeyXlsxExporter
 import com.okulyonetim.optikokuyucu.omr.scoring.FileAnswerKeyRepository
 import com.okulyonetim.optikokuyucu.omr.scoring.ManualAnswerKeyBuilder
 import com.okulyonetim.optikokuyucu.omr.scoring.StoredAnswerKey
+import com.okulyonetim.optikokuyucu.omr.scoring.questionsNotAsked
 import com.okulyonetim.optikokuyucu.omr.template.ActiveOmrTemplateResolver
 import com.okulyonetim.optikokuyucu.omr.template.ActiveTemplateSource
 import com.okulyonetim.optikokuyucu.omr.template.OmrRecognitionBindingsResolver
@@ -328,6 +331,58 @@ fun ExamAnswerKeyEditor(
         }
     }
 
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null || busy) return@rememberLauncherForActivityResult
+        val openBooklet = booklet
+        busy = true
+        status = "PDF okunuyor…"
+        worker.execute {
+            runCatching {
+                val file = AnswerKeyPdfReader.read(context, uri, sections)
+                val booklets = file.forBooklets(bookletChoices, openBooklet)
+                // Everything is checked before the first key is written, so no half import remains.
+                booklets.map { key ->
+                    StoredAnswerKey(
+                        answerKey = AnswerKey(template.id, template.version, key.answers),
+                        variantGridId = key.booklet?.let { bookletGridId },
+                        variantValue = key.booklet,
+                        source = AnswerKeySource.SPREADSHEET,
+                        examId = exam.id
+                    )
+                }.forEach(repository::save)
+                file to booklets
+            }.onSuccess { (file, booklets) ->
+                mainExecutor.execute {
+                    busy = false
+                    val names = booklets.mapNotNull { it.booklet }
+                    if (names.isNotEmpty() && booklet !in names) booklet = names.first()
+                    val count = booklets.map { it.answers.size }.distinct().joinToString(" ve ")
+                    val done = when (names.size) {
+                        0 -> "$count cevap aktarıldı"
+                        1 -> "${names.single()} kitapçığına $count cevap aktarıldı"
+                        else -> "${names.dropLast(1).joinToString(", ")} ve ${names.last()} kitapçığı aktarıldı, her birinde $count cevap"
+                    }
+                    val warning = file.warningFor((exam.participants.map { it.className } + exam.papers.map { it.className }))
+                    if (warning == null) {
+                        refreshKeys(done)
+                    } else {
+                        keys = examKeys()
+                        status = "$done. $warning"
+                        feedback.warning(warning)
+                        onChanged()
+                    }
+                }
+            }.onFailure { error ->
+                mainExecutor.execute {
+                    busy = false
+                    val message = "PDF aktarılamadı. ${error.message ?: error.javaClass.simpleName}"
+                    status = message
+                    feedback.error(message)
+                }
+            }
+        }
+    }
+
     val xlsxLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(EXAM_XLSX_MIME)
     ) { uri ->
@@ -379,6 +434,7 @@ fun ExamAnswerKeyEditor(
         return
     }
     val answeredCount = section.questionIds.count { AnswerKeyChoiceCodec.decode(answers[it]).isNotEmpty() }
+    val notAsked = questionsNotAsked(section.questionIds, answers.keys)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -457,6 +513,19 @@ fun ExamAnswerKeyEditor(
                 }
             }
         }
+        if (notAsked.isNotEmpty()) {
+            item(key = "not-asked") {
+                val first = section.questionIds.indexOf(notAsked.first()) + 1
+                val last = section.questionIds.size
+                Text(
+                    "${if (first == last) "$last. sorunun" else "$first–$last. soruların"} cevabı yok. " +
+                        "Bu haliyle sınavda sorulmamış sayılır ve puanlamaya girmez.",
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = OptikSpacing.md),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 
     if (optionsOpen) {
@@ -478,6 +547,13 @@ fun ExamAnswerKeyEditor(
                 Icons.Rounded.PhotoLibrary, "Galeriden oku",
                 enabled = openCvReady && !busy,
                 onClick = run { galleryPicker.launch("image/*") }
+            )
+            ProductSheetAction(
+                Icons.Rounded.PictureAsPdf, "PDF'den al",
+                supporting = if (bookletChoices.isEmpty()) "Yayınevinin cevap anahtarı"
+                else "Yayınevi anahtarı, tüm kitapçıklar birlikte",
+                enabled = !busy,
+                onClick = run { pdfPicker.launch(arrayOf("application/pdf")) }
             )
             ProductSheetAction(
                 Icons.Rounded.UploadFile, "Excel'den al",

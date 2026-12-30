@@ -63,9 +63,13 @@ object LgsReferenceScoreEstimator {
             )
         }
 
-        val estimatedScore = BASE_SCORE + RULES.sumOf { rule ->
-            requireNotNull(lessons[rule.lessonId]).net * rule.pointsPerNet
+        // The points per net belong to the official 20 and 10 question tests. A 15-question test of a
+        // lower grade counts by the share of correct answers; otherwise a perfect paper stays below 500.
+        val asked = RULES.associateWith { rule -> evaluationsByLesson.getValue(rule.lessonId).size }
+        val estimatedScore = BASE_SCORE + asked.entries.sumOf { (rule, count) ->
+            requireNotNull(lessons[rule.lessonId]).net * rule.questionCount / count * rule.pointsPerNet
         }
+        val adapted = asked.any { (rule, count) -> count != rule.questionCount }
 
         return ExamPaperCalculatedScore(
             paperId = input.paperId,
@@ -74,7 +78,9 @@ object LgsReferenceScoreEstimator {
             maximumScore = MAX_SCORE,
             scope = ExamCalculatedScoreScope.SCALED,
             lessons = orderedLessons,
-            note = "Tahmini 2026 LGS puanıdır; 3 yanlış 1 doğru kuralı ve 2026 referans net katsayıları kullanılır. Resmî MEB sonucu değildir."
+            note = "Tahmini 2026 LGS puanıdır; 3 yanlış 1 doğru kuralı ve 2026 referans net katsayıları kullanılır. " +
+                (if (adapted) "Soru sayısı LGS'den farklı testlerin neti LGS'deki soru sayısına oranlanır. " else "") +
+                "Resmî MEB sonucu değildir."
         )
     }
 

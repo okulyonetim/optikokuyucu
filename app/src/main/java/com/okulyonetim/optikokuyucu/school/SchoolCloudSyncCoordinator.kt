@@ -22,8 +22,8 @@ import org.json.JSONObject
  * their ids (part of the exam) and the teacher's corrections can change a result.
  */
 object SchoolCloudFingerprint {
-    /** Raise when LGS/İOKBS scores change for unchanged data; 2 = lessons are matched by their names. */
-    private const val OFFICIAL_TESTS_RULE = 2
+    /** Raise when LGS/İOKBS scores change for unchanged data; 3 = tests with another question count are scaled. */
+    private const val OFFICIAL_TESTS_RULE = 3
 
     fun ofExam(
         exam: Exam,

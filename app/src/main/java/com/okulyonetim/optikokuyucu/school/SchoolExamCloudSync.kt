@@ -78,7 +78,7 @@ class SchoolExamCloudSyncService(
             if (!SchoolContentAccess.canModifyExam(exam, profile)) return@forEach
 
             if (SchoolSyncAccessPolicy.canSyncExamDefinition(profile)) {
-                runCatching { syncDefinition(exam, profile) }
+                runCatching { syncDefinition(exam, profile, keys) }
                     .onSuccess {
                         definitions += 1
                         catalogStore.put(with(SchoolContentAccess) { exam.toSummary() })
@@ -120,12 +120,12 @@ class SchoolExamCloudSyncService(
         )
     }
 
-    private fun syncDefinition(exam: Exam, profile: SchoolUserProfile) {
+    private fun syncDefinition(exam: Exam, profile: SchoolUserProfile, keys: List<StoredAnswerKey>) {
         val ownerUid = exam.ownerUid.ifBlank { profile.uid }
         val ownerName = exam.ownerDisplayName.ifBlank {
             if (ownerUid == profile.uid) profile.displayName else ""
         }
-        val lessonDefinitions = lessonDefinitions(exam)
+        val lessonDefinitions = lessonDefinitions(exam, keys)
         val payload = linkedMapOf<String, Any?>(
             "ad" to exam.name,
             "okulAdi" to exam.schoolName,
@@ -152,7 +152,7 @@ class SchoolExamCloudSyncService(
         val recordList = recordRepository.loadAll(exam.papers.map { it.scanRecordId })
         val records = recordList.associateBy { it.id }
         val lessonNames = ExamLessonNames.load(appContext, exam)
-        val effectiveExam = ExamScoringInference.resolve(exam, recordList, lessonNames)
+        val effectiveExam = ExamScoringInference.resolve(exam, recordList, lessonNames, keys)
         val subjectMap = questionSubjectMap(exam)
         val report = ExamReportBuilder.build(exam, recordList, keys, lessonNames = lessonNames)
         val reportRowsByScanId = report.rows.associateBy { it.scanRecordId }
@@ -257,7 +257,7 @@ class SchoolExamCloudSyncService(
             "tarih" to LocalDate.ofEpochDay(exam.examDateEpochDay).toString(),
             "sinifSeviyesi" to commonGradeLevel(exam),
             "yanlisKatsayisi" to SchoolWrongCoefficient.of(effectiveExam),
-            "dersler" to lessonDefinitions(exam),
+            "dersler" to lessonDefinitions(exam, keys),
             "sonuclar" to results,
             "puanTuru" to report.scoringType.name,
             "kaynak" to "optik-okuyucu",
@@ -272,9 +272,13 @@ class SchoolExamCloudSyncService(
         )
     }
 
-    private fun lessonDefinitions(exam: Exam): List<Map<String, Any?>> {
+    private fun lessonDefinitions(exam: Exam, keys: List<StoredAnswerKey>): List<Map<String, Any?>> {
         val subjectMap = questionSubjectMap(exam)
-        val counts = subjectMap.values.groupingBy { it }.eachCount()
+        val notAsked = keys.filter { it.examId == exam.id }
+            .map { it.answerKey.questionsNotAsked(subjectMap.keys) }
+            .reduceOrNull { all, next -> all intersect next }
+            .orEmpty()
+        val counts = subjectMap.filterKeys { it !in notAsked }.values.groupingBy { it }.eachCount()
         if (counts.isNotEmpty()) {
             return counts.map { (name, count) -> mapOf("ad" to name, "soruSayisi" to count) }
         }

@@ -59,6 +59,9 @@ internal object OfficialTests {
         return missing(tests, assign(areas, tests, ExamLessonNames.from("", document))).map(::examLessonDisplayName)
     }
 
+    /** Sosyal Bilgiler for İnkılap and the other way round; null when a test has no other name. */
+    fun substituteOf(test: String): String? = SUBSTITUTES[test]
+
     fun missing(tests: List<String>, assigned: Map<String, String>): List<String> =
         tests.filter { it !in assigned.values }
 
