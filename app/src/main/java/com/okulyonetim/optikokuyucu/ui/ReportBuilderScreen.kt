@@ -19,9 +19,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +56,9 @@ import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
 import com.okulyonetim.optikokuyucu.ui.theme.OptikTextSize
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class BuilderReportType(val label: String, val description: String) {
@@ -531,23 +536,95 @@ private fun ReportPreviewStep(
                 }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
-                    ProductPrimaryButton("PDF olarak kaydet", { onPdf(pdfBytes) }, Modifier.fillMaxWidth(), Icons.Rounded.PictureAsPdf)
-                    Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
-                        ProductSecondaryButton(modifier = Modifier.weight(1f), onClick = onExcel) {
-                            Text("Excel", style = MaterialTheme.typography.labelLarge)
-                        }
-                        ProductSecondaryButton(modifier = Modifier.weight(1f), onClick = onShareParents) {
-                            Text("Velilere gönder", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                        }
-                    }
-                }
+                ReportActions(
+                    pdfBytes = pdfBytes,
+                    name = resultList?.title ?: listOf(config.report.examName, config.titleSuffix).filter(String::isNotBlank).joinToString(" "),
+                    onPdf = { onPdf(pdfBytes) },
+                    onExcel = onExcel,
+                    onShareParents = onShareParents
+                )
             }
         }
         if (status.isNotBlank()) {
             item { ProductNotice(status) }
         }
     }
+}
+
+@Composable
+internal fun ReportActions(
+    pdfBytes: ByteArray,
+    name: String,
+    onPdf: () -> Unit,
+    onExcel: () -> Unit,
+    onShareParents: () -> Unit
+) {
+    val context = LocalContext.current
+    val feedback = LocalAppFeedback.current
+    val scope = rememberCoroutineScope()
+    var choosing by remember { mutableStateOf(false) }
+    var preparing by remember { mutableStateOf(false) }
+
+    fun share(build: () -> SharedReport) {
+        choosing = false
+        if (preparing) return
+        preparing = true
+        scope.launch {
+            try {
+                ReportSharing.open(context, withContext(Dispatchers.IO) { build() })
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                feedback.error("Rapor paylaşılamadı: ${error.message ?: error.javaClass.simpleName}")
+            } finally {
+                preparing = false
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+        ProductPrimaryButton(
+            text = if (preparing) "Hazırlanıyor…" else "Paylaş",
+            onClick = { choosing = true },
+            modifier = Modifier.fillMaxWidth(),
+            icon = Icons.Rounded.Share,
+            enabled = !preparing
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+            ProductSecondaryButton(modifier = Modifier.weight(1f), onClick = onPdf) {
+                Text("PDF kaydet", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+            ProductSecondaryButton(modifier = Modifier.weight(1f), onClick = onExcel) {
+                Text("Excel kaydet", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+        }
+        ProductSecondaryButton(modifier = Modifier.fillMaxWidth(), onClick = onShareParents) {
+            Text("Her veliye kendi sonucunu gönder", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+
+    if (choosing) {
+        ProductActionSheet(title = "Raporu paylaş", onDismiss = { choosing = false }) {
+            ReportShareChoices(
+                onImage = { share { ReportSharing.images(context, pdfBytes, name) } },
+                onPdf = { share { ReportSharing.pdf(context, pdfBytes, name) } }
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ReportShareChoices(onImage: () -> Unit, onPdf: () -> Unit) {
+    ProductSheetAction(
+        Icons.Rounded.Image, "Görsel olarak",
+        supporting = "Sohbette dosya açmadan görünür",
+        onClick = onImage
+    )
+    ProductSheetAction(
+        Icons.Rounded.PictureAsPdf, "PDF olarak",
+        supporting = "Yazdırmak için uygun",
+        onClick = onPdf
+    )
 }
 
 private const val MAX_TITLE_LENGTH = 120

@@ -1,6 +1,5 @@
 package com.okulyonetim.optikokuyucu.ui
 
-import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -32,7 +31,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import com.okulyonetim.optikokuyucu.exam.ExamReport
 import com.okulyonetim.optikokuyucu.exam.ExamReportPdfExporter
 import com.okulyonetim.optikokuyucu.exam.ExamReportRow
@@ -43,7 +41,7 @@ import com.okulyonetim.optikokuyucu.student.StudentSchoolIdentity
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
-import java.io.File
+import java.io.ByteArrayOutputStream
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -330,23 +328,9 @@ private fun sharePersonalPdf(
     row: ExamReportRow,
     message: String
 ): Result<Unit> = runCatching {
-    val directory = File(context.cacheDir, "result-reports").apply { mkdirs() }
-    val safeName = row.studentName.ifBlank { row.studentNumber.ifBlank { "ogrenci" } }
-        .replace(Regex("[^\\p{L}\\p{N}]+"), "-").trim('-').take(48).ifBlank { "ogrenci" }
-    val file = File(directory, "$safeName-sonuc.pdf")
-    file.outputStream().use { output ->
-        ExamReportPdfExporter.export(report.copy(rows = listOf(row)), output)
-    }
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-    val share = Intent(Intent.ACTION_SEND).apply {
-        type = ExamReportPdfExporter.MIME_TYPE
-        putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_TEXT, message)
-        putExtra(Intent.EXTRA_SUBJECT, "${report.examName} · Öğrenci Sonucu")
-        clipData = ClipData.newRawUri("Öğrenci sonucu", uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(Intent.createChooser(share, "Öğrenci sonucunu paylaş"))
+    val student = row.studentName.ifBlank { row.studentNumber.ifBlank { "Öğrenci" } }
+    val bytes = ByteArrayOutputStream().also { ExamReportPdfExporter.export(report.copy(rows = listOf(row)), it) }.toByteArray()
+    ReportSharing.open(context, ReportSharing.pdf(context, bytes, "$student ${report.examName} sonucu"), message)
 }
 
 private fun normalizePhone(raw: String): String {

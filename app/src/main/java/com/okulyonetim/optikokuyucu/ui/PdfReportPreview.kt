@@ -95,26 +95,25 @@ fun PdfReportPreview(
     }
 }
 
-private fun renderPdfPage(context: Context, pdfBytes: ByteArray, pageIndex: Int): RenderedPdfPage {
+private fun renderPdfPage(context: Context, pdfBytes: ByteArray, pageIndex: Int): RenderedPdfPage =
+    readPdf(context, pdfBytes) { renderer ->
+        RenderedPdfPage(
+            bitmap = renderer.pageBitmap(pageIndex.coerceIn(0, renderer.pageCount - 1), PREVIEW_LONG_SIDE),
+            pageCount = renderer.pageCount
+        )
+    }
+
+/** [PdfRenderer] reads only from a file, so the document lies in the cache while [block] runs. */
+internal fun <T> readPdf(context: Context, pdfBytes: ByteArray, block: (PdfRenderer) -> T): T {
     val cacheFile = File.createTempFile("report-preview-", ".pdf", context.cacheDir)
     try {
         cacheFile.writeBytes(pdfBytes)
+        // The renderer closes the descriptor; it stays open only when the file is no valid PDF.
         val descriptor = ParcelFileDescriptor.open(cacheFile, ParcelFileDescriptor.MODE_READ_ONLY)
         try {
-            PdfRenderer(descriptor).use { renderer ->
+            return PdfRenderer(descriptor).use { renderer ->
                 require(renderer.pageCount > 0) { "PDF sayfası bulunamadı." }
-                val safeIndex = pageIndex.coerceIn(0, renderer.pageCount - 1)
-                renderer.openPage(safeIndex).use { page ->
-                    val scale = (1400f / page.width.toFloat()).coerceIn(1f, 2.2f)
-                    val bitmap = Bitmap.createBitmap(
-                        (page.width * scale).toInt().coerceAtLeast(1),
-                        (page.height * scale).toInt().coerceAtLeast(1),
-                        Bitmap.Config.ARGB_8888
-                    )
-                    bitmap.eraseColor(android.graphics.Color.WHITE)
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    return RenderedPdfPage(bitmap = bitmap, pageCount = renderer.pageCount)
-                }
+                block(renderer)
             }
         } finally {
             runCatching { descriptor.close() }
@@ -123,3 +122,17 @@ private fun renderPdfPage(context: Context, pdfBytes: ByteArray, pageIndex: Int)
         cacheFile.delete()
     }
 }
+
+internal fun PdfRenderer.pageBitmap(index: Int, longSide: Int): Bitmap = openPage(index).use { page ->
+    val scale = longSide / maxOf(page.width, page.height).toFloat()
+    val bitmap = Bitmap.createBitmap(
+        (page.width * scale).toInt().coerceAtLeast(1),
+        (page.height * scale).toInt().coerceAtLeast(1),
+        Bitmap.Config.ARGB_8888
+    )
+    bitmap.eraseColor(android.graphics.Color.WHITE)
+    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+    bitmap
+}
+
+private const val PREVIEW_LONG_SIDE = 1800
