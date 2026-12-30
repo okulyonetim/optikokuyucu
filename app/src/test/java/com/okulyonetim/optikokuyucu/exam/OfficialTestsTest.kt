@@ -127,10 +127,9 @@ class OfficialTestsTest {
         assertEquals(ExamScoringType.NORMAL, normal.scoringType)
         assertNotNull(normal.rows.single().points)
 
-        // Never recognised by its ids before, so it stays what the teacher chose.
-        val otherOrder = report(officialOrder.reversed(), ExamScoringType.NORMAL, listOf(student))
+        // The names tell the lessons apart, so neither the order nor the question counts matter.
         assertEquals(ExamScoringType.LGS, report(officialOrder.reversed(), ExamScoringType.LGS, listOf(student)).scoringType)
-        assertEquals(ExamScoringType.NORMAL, otherOrder.scoringType)
+        assertEquals(ExamScoringType.LGS, report(officialOrder.reversed(), ExamScoringType.NORMAL, listOf(student)).scoringType)
     }
 
     @Test

@@ -43,6 +43,9 @@ data class ExamLessonNames(
     /** An exam on such a form gets an LGS score even when it is stored as a normal exam. */
     internal val hasLgsLayout: Boolean get() = lgsLayout
 
+    /** The same for a form with the six LGS lessons in other question counts. */
+    internal val hasLgsTests: Boolean get() = OfficialTests.hasLgsTests(labels.keys, this)
+
     companion object {
         /** Used where the form is unknown; keeps the readable names of built-in lesson ids. */
         val Default = ExamLessonNames()

@@ -76,6 +76,22 @@ internal object OfficialTests {
         return areaOfQuestion.groupingBy { tests[it] }.eachCount() == LGS_QUESTION_COUNTS
     }
 
+    /**
+     * True when the areas are the six LGS lessons and nothing else, whatever their question counts:
+     * a trial exam of grade 5, 6 or 7. Every lesson must be known by its name, not by its position.
+     */
+    fun hasLgsTests(areaIds: Iterable<String>, names: ExamLessonNames): Boolean {
+        val areas = areaIds.distinct()
+        return areas.size == LGS.size &&
+            areas.all { area -> testNamed(names.typedName(area) ?: area) != null } &&
+            missing(LGS, assign(areas, LGS, names)).isEmpty()
+    }
+
+    fun hasLgsTests(document: DesignerDocument): Boolean = hasLgsTests(
+        document.components.filterIsInstance<QuestionGroupComponent>().map(ExamLessonNames::lessonIdOf),
+        ExamLessonNames.from("", document)
+    )
+
     fun testNamed(name: String): String? {
         val key = TurkishText.searchKey(name).filter { it.isLetterOrDigit() }
         return when {

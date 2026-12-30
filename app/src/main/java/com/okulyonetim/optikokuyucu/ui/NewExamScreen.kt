@@ -64,7 +64,9 @@ private data class ExamTemplateOption(
     val examMode: DesignerExamMode = DesignerExamMode.UNSPECIFIED,
     val examPreset: DesignerExamPreset = DesignerExamPreset.CUSTOM,
     /** Bought ready-made: read, but never printed by the app. */
-    val printed: Boolean = false
+    val printed: Boolean = false,
+    /** The six LGS lessons, also with the question counts of grades 5-7. */
+    val lgsLessons: Boolean = false
 )
 
 private data class ScoringLessonOption(
@@ -801,7 +803,8 @@ private fun loadExamTemplateOptions(
             ),
             examMode = document.formSpec.examMode,
             examPreset = document.formSpec.examPreset,
-            printed = document.printedForm != null
+            printed = document.printedForm != null,
+            lgsLessons = OfficialTests.hasLgsTests(document)
         )
     }
 
@@ -826,7 +829,8 @@ private fun loadExamTemplateOptions(
             selection = required,
             examMode = document?.formSpec?.examMode ?: DesignerExamMode.UNSPECIFIED,
             examPreset = document?.formSpec?.examPreset ?: DesignerExamPreset.CUSTOM,
-            printed = document?.printedForm != null
+            printed = document?.printedForm != null,
+            lgsLessons = document?.let(OfficialTests::hasLgsTests) == true
         )
     ) + available
 }
@@ -873,7 +877,7 @@ private fun defaultScoringTypeFor(option: ExamTemplateOption, structure: ExamStr
     return when (option.examPreset) {
         DesignerExamPreset.LGS -> ExamScoringType.LGS
         DesignerExamPreset.SCHOLARSHIP -> ExamScoringType.IOKBS
-        else -> ExamScoringType.NORMAL
+        else -> if (option.lgsLessons) ExamScoringType.LGS else ExamScoringType.NORMAL
     }
 }
 

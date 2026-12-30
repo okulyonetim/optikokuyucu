@@ -46,6 +46,9 @@ import com.okulyonetim.optikokuyucu.exam.ExamScoringType
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
 import com.okulyonetim.optikokuyucu.exam.ReportColumn
 import com.okulyonetim.optikokuyucu.exam.ReportPageOrientation
+import com.okulyonetim.optikokuyucu.exam.ResultList
+import com.okulyonetim.optikokuyucu.exam.ResultListPdfExporter
+import com.okulyonetim.optikokuyucu.exam.ResultListXlsxExporter
 import com.okulyonetim.optikokuyucu.text.TurkishText
 import com.okulyonetim.optikokuyucu.ui.theme.OptikShape
 import com.okulyonetim.optikokuyucu.ui.theme.OptikSpacing
@@ -59,6 +62,7 @@ private enum class BuilderReportType(val label: String, val description: String)
 }
 
 private enum class BuilderDetail(val label: String, val description: String) {
+    RESULT_LIST("Sonuç listesi", "Yatay sayfada sıralı liste. Bütün derslerin doğru, yanlış ve neti, puan, toplam ve altta ortalamalar"),
     SIMPLE("Basit", "Sıra, toplam doğru/yanlış/net ve sınav puanı odaklı tek sayfalık rapor"),
     DETAILED("Detaylı", "Her ders için D/Y/B/Net ve toplam sonuçları")
 }
@@ -103,7 +107,8 @@ fun ReportBuilderScreen(
         mutableStateOf(if (selectedExamId == null) 0 else if (directExamFlow) 2 else 1)
     }
     var reportType by remember { mutableStateOf(BuilderReportType.EXAM) }
-    var detail by remember { mutableStateOf(BuilderDetail.SIMPLE) }
+    var detail by remember { mutableStateOf(BuilderDetail.RESULT_LIST) }
+    var listTitle by remember(selectedExamId) { mutableStateOf<String?>(null) }
     var selectedClasses by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedStudents by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedLessons by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -174,6 +179,10 @@ fun ReportBuilderScreen(
             }
         )
     }
+    val automaticTitle = remember(report, configuredRows) { report?.let { ResultList.titleOf(it, configuredRows) }.orEmpty() }
+    val resultList = remember(report, configuredRows, selectedLessons, listTitle, detail) {
+        report?.takeIf { detail == BuilderDetail.RESULT_LIST }?.let { ResultList.of(it, configuredRows, selectedLessons, listTitle.orEmpty()) }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ProductTopBar(
@@ -210,7 +219,7 @@ fun ReportBuilderScreen(
                 }
             )
             2 -> ChoiceStep(
-                title = "Ne kadar ayrıntılı?",
+                title = "Hangi şablon?",
                 choices = BuilderDetail.entries.map { it.label to it.description },
                 onSelect = { index ->
                     detail = BuilderDetail.entries[index]
@@ -225,6 +234,8 @@ fun ReportBuilderScreen(
             )
             3 -> ReportCustomizeStep(
                 report = report,
+                resultListTitle = (listTitle ?: automaticTitle).takeIf { detail == BuilderDetail.RESULT_LIST },
+                onResultListTitleChanged = { listTitle = it },
                 reportType = reportType,
                 classes = classes,
                 lessonIds = lessonIds,
@@ -244,6 +255,7 @@ fun ReportBuilderScreen(
             )
             else -> ReportPreviewStep(
                 config = config,
+                resultList = resultList,
                 status = status,
                 onPdf = { bytes ->
                     val current = config ?: return@ReportPreviewStep
@@ -252,7 +264,7 @@ fun ReportBuilderScreen(
                 },
                 onExcel = {
                     val current = config ?: return@ReportPreviewStep
-                    runCatching { ConfiguredExamReportExporter.exportXlsx(current) }
+                    runCatching { resultList?.let(ResultListXlsxExporter::export) ?: ConfiguredExamReportExporter.exportXlsx(current) }
                         .onSuccess { bytes ->
                             pendingXlsx = bytes
                             xlsxLauncher.launch(reportFileName(current.report.examName, "xlsx"))
@@ -326,6 +338,9 @@ private fun ChoiceStep(
 @Composable
 private fun ReportCustomizeStep(
     report: ExamReport?,
+    /** Not null for the result list, whose columns and page direction are fixed. */
+    resultListTitle: String?,
+    onResultListTitleChanged: (String) -> Unit,
     reportType: BuilderReportType,
     classes: List<String>,
     lessonIds: List<String>,
@@ -392,7 +407,18 @@ private fun ReportCustomizeStep(
                 }
             }
         }
-        item {
+        if (resultListTitle != null) {
+            item {
+                ProductSettingsSection("Başlık", "Sayfanın üstüne büyük harflerle yazılır. Boş bırakırsan sınıf ve sınav adı gelir.") {
+                    ProductTextField(
+                        modifier = Modifier.fillMaxWidth(),
+                        value = resultListTitle,
+                        onValueChange = { onResultListTitleChanged(it.take(MAX_TITLE_LENGTH)) },
+                        label = { Text("Rapor başlığı") }
+                    )
+                }
+            }
+        } else item {
             ProductSettingsSection("Sayfa yönü") {
                 ProductSegmentedChoice(
                     options = listOf(ReportPageOrientation.PORTRAIT to "Dikey", ReportPageOrientation.LANDSCAPE to "Yatay"),
@@ -401,7 +427,7 @@ private fun ReportCustomizeStep(
                 )
             }
         }
-        item {
+        if (resultListTitle == null) item {
             ProductSettingsSection("Sütunlar", "Dersleri açarsan her ders doğru, yanlış, boş ve net olarak yazılır.") {
                 PillGroup {
                     ReportColumn.entries.forEach { column ->
@@ -462,6 +488,7 @@ private fun PillGroup(title: String? = null, content: @Composable () -> Unit) {
 @Composable
 private fun ReportPreviewStep(
     config: ConfiguredExamReport?,
+    resultList: ResultList?,
     status: String,
     onPdf: (ByteArray) -> Unit,
     onExcel: () -> Unit,
@@ -469,9 +496,16 @@ private fun ReportPreviewStep(
 ) {
     val context = LocalContext.current
     val reportTypeface = remember(context) { ResourcesCompat.getFont(context, R.font.noto_sans) }
-    val pdfResult = remember(config, reportTypeface) {
+    val pdfResult = remember(config, resultList, reportTypeface) {
         config?.takeIf { it.rows.isNotEmpty() }?.let { current ->
-            runCatching { ConfiguredExamReportExporter.exportPdfBytes(current, reportTypeface) }
+            runCatching {
+                if (resultList == null) ConfiguredExamReportExporter.exportPdfBytes(current, reportTypeface)
+                else ResultListPdfExporter.export(
+                    list = resultList,
+                    regular = requireNotNull(ResourcesCompat.getFont(context, R.font.optik_sans_text_regular)),
+                    bold = requireNotNull(ResourcesCompat.getFont(context, R.font.optik_sans_text_bold))
+                )
+            }
         }
     }
     val pdfBytes = pdfResult?.getOrNull()
@@ -492,7 +526,7 @@ private fun ReportPreviewStep(
             }
         } else {
             item {
-                ProductSettingsSection("Önizleme", "Kaydedilecek dosyanın aynısı. ${config.rows.size} öğrenci, ${config.columns.size} sütun.") {
+                ProductSettingsSection("Önizleme", "Kaydedilecek dosyanın aynısı. ${config.rows.size} öğrenci" + if (resultList == null) ", ${config.columns.size} sütun." else ".") {
                     PdfReportPreview(pdfBytes = pdfBytes, modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -515,6 +549,8 @@ private fun ReportPreviewStep(
         }
     }
 }
+
+private const val MAX_TITLE_LENGTH = 120
 
 private fun simpleColumns(): List<ReportColumn> = listOf(
     ReportColumn.OVERALL_RANK,

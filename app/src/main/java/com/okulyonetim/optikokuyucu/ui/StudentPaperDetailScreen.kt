@@ -60,6 +60,7 @@ import com.okulyonetim.optikokuyucu.exam.ExamPaperMetrics
 import com.okulyonetim.optikokuyucu.exam.ExamPaperRemoval
 import com.okulyonetim.optikokuyucu.exam.ExamPaperResolution
 import com.okulyonetim.optikokuyucu.exam.ExamReportBuilder
+import com.okulyonetim.optikokuyucu.exam.ExamScoringInference
 import com.okulyonetim.optikokuyucu.exam.ExamScoringPolicyResolver
 import com.okulyonetim.optikokuyucu.exam.ExamStorageCleaner
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
@@ -203,15 +204,18 @@ private fun StudentPaperContent(workspace: ExamWorkspace, scanRecordId: String, 
     val score = remember(
         record,
         matchingKey,
+        keys,
         currentExam.wrongAnswerPolicy,
         currentExam.scoringConfiguration
     ) {
+        // The same scoring as in the report, which may count the exam as LGS.
+        val scoredExam = ExamScoringInference.resolve(currentExam, listOf(record), workspace.lessonNames, keys)
         matchingKey?.let { stored ->
             runCatching {
                 OmrScorer.score(
                     record = record,
                     answerKey = stored.answerKey,
-                    policy = ExamScoringPolicyResolver.resolve(currentExam)
+                    policy = ExamScoringPolicyResolver.resolve(scoredExam)
                 )
             }.getOrNull()
         }

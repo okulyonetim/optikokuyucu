@@ -41,7 +41,7 @@ object SchoolCloudFingerprint {
         }
         digest.update(lessonNames.toString().toByteArray(Charsets.UTF_8))
         // Exams with official weights only: their uploaded scores must follow a change of the rule.
-        if (lessonNames.hasLgsLayout || OfficialTests.of(exam.scoringConfiguration.type) != null) {
+        if (lessonNames.hasLgsLayout || lessonNames.hasLgsTests || OfficialTests.of(exam.scoringConfiguration.type) != null) {
             digest.update("official-tests-$OFFICIAL_TESTS_RULE".toByteArray(Charsets.UTF_8))
         }
         return digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
