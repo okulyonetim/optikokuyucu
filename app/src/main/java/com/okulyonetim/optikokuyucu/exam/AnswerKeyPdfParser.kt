@@ -9,7 +9,11 @@ internal data class PdfWord(
     val page: Int,
     val left: Float,
     val right: Float,
-    val baseline: Float
+    val baseline: Float,
+    /** Height of the letters; 0 when it is not known. */
+    val height: Float = 0f,
+    /** Much larger than the rest of the page, like the "A" in the corner of a booklet. */
+    val isLarge: Boolean = false
 ) {
     val center: Float get() = (left + right) / 2
 }
@@ -29,7 +33,9 @@ data class PdfAnswerKeys(
     /** Questions inside a lesson whose answer is missing or cancelled, such as "A Türkçe 7". */
     val gaps: List<String>,
     /** The file is a picture and its letters were recognised, not copied. */
-    val scanned: Boolean = false
+    val scanned: Boolean = false,
+    /** The file does not say, or not readably, which list belongs to which booklet; the first one was taken for A. */
+    val bookletsByOrder: Boolean = false
 ) {
     /** The keys to store for a form with the booklet letters [choices]; [selected] is the open booklet. */
     fun forBooklets(choices: List<String>, selected: String?): List<PdfBookletAnswers> {
@@ -49,11 +55,13 @@ data class PdfAnswerKeys(
         return booklets
     }
 
-    /** What the teacher should check after the import; null when nothing stands out. */
-    fun warningFor(classNames: Collection<String>): String? {
+    /** What the teacher should check after the import; null when nothing stands out. [openBooklet] takes a key without a letter. */
+    fun warningFor(classNames: Collection<String>, openBooklet: String? = null): String? {
         val grades = classNames.mapNotNull { name -> name.trim().takeWhile(Char::isDigit).toIntOrNull() }.toSet()
         val notes = listOfNotNull(
+            openBooklet?.takeIf { booklets.singleOrNull()?.booklet == null }?.let { "Dosyada kitapçık harfi yok. Cevaplar açık olan $it kitapçığına kaydedilir." },
             "Dosya taranmış bir resim, harfler tanınarak okundu. Bütün cevapları dosyayla karşılaştır.".takeIf { scanned },
+            "Kitapçık harfleri dosyada bulunamadı. Listeler sırayla ${booklets.mapNotNull { it.booklet }.joinToString(", ")} sayıldı, doğru mu diye bak.".takeIf { bookletsByOrder },
             grade?.takeIf { grades.isNotEmpty() && it !in grades }?.let {
                 "Dosya $it. sınıf için, sınavdaki öğrenciler ${grades.sorted().joinToString(", ") { grade -> "$grade." }} sınıf."
             },
@@ -93,7 +101,32 @@ internal object AnswerKeyPdfParser {
             )
         // On a picture some headings stay unreadable; those lessons are reported as missing.
         val named = lists.filter { lessons.isKnown(it.title) }.takeIf { scanned && it.isNotEmpty() } ?: lists
-        return keysOf(named, lines, sections, lessons, scanned)
+        val byOrder = bookletsByOrder(named, lines, lessons)
+        return keysOf(byOrder ?: named, lines, sections, lessons, scanned, byOrder != null)
+    }
+
+    /**
+     * When the lessons are there once more, that is the next booklet, even if its letter was not found.
+     * Null when the letters are complete, or when they say something else than the order.
+     */
+    private fun bookletsByOrder(lists: List<KeyList>, lines: List<KeyLine>, lessons: LessonMatcher): List<KeyList>? {
+        fun lesson(list: KeyList) = lessons.lessonOf(list.title) ?: list.title
+        val letters = lists.map { it.booklet }.distinct()
+        val twice = lists.groupBy { it.booklet to lesson(it) }.values.any { it.size > 1 }
+        if (!twice && (null !in letters || letters.size == 1)) return null
+        val blocks = mutableListOf<MutableList<KeyList>>()
+        lists.forEach { list ->
+            val block = blocks.lastOrNull()
+            if (block == null || block.any { lesson(it) == lesson(list) }) blocks += mutableListOf(list) else block += list
+        }
+        // With a lesson missing in one of them, the next list could be counted to the wrong booklet.
+        if (blocks.size !in 2..MAX_BOOKLETS || blocks.map { block -> block.map(::lesson) }.distinct().size > 1) return null
+        blocks.forEachIndexed { index, block ->
+            val others = block.mapNotNull { it.booklet }.filter { it != ('A' + index).toString() }.distinct()
+            // A letter that is there once is also found above the lists after its own.
+            if (others.any { it[0] > 'A' + index || lines.count { line -> line.bookletNear(0f) == it } > 1 }) return null
+        }
+        return blocks.flatMapIndexed { index, block -> block.map { KeyList(('A' + index).toString(), it.title, it.answers) } }
     }
 
     private fun keysOf(
@@ -101,7 +134,8 @@ internal object AnswerKeyPdfParser {
         lines: List<KeyLine>,
         sections: List<ManualAnswerSection>,
         lessons: LessonMatcher,
-        scanned: Boolean
+        scanned: Boolean,
+        bookletsByOrder: Boolean
     ): PdfAnswerKeys {
         val gaps = mutableListOf<String>()
         val covered = mutableSetOf<String>()
@@ -120,7 +154,8 @@ internal object AnswerKeyPdfParser {
             }
             require(section.questionIds.none { it in target }) {
                 val name = list.booklet?.let { "$it kitapçığında" } ?: "Dosyada"
-                "$name ${section.label} için birden fazla cevap listesi var."
+                "$name ${section.label} için birden fazla cevap listesi var" +
+                    if (list.booklet == null) ", ama hangisinin hangi kitapçık olduğu okunamadı. Daha net bir görsel dene." else "."
             }
             covered += section.id
             (1..last).forEach { number ->
@@ -140,12 +175,14 @@ internal object AnswerKeyPdfParser {
             grade = lines.firstNotNullOfOrNull { line -> GRADE.find(line.key)?.groupValues?.get(1)?.toInt() },
             lessonsWithoutAnswers = sections.filter { it.id !in covered }.map { it.label },
             gaps = gaps,
-            scanned = scanned
+            scanned = scanned,
+            bookletsByOrder = bookletsByOrder
         )
     }
 
     private val ANSWERS = Regex("(?:\\d{1,3}[.):\\-–=]*)?[A-Ea-e]|[A-E]{5,}|(?:\\d{1,3}[.):\\-–=]*[A-E][,;/|]*)+")
     private const val MIN_ANSWERS = 5
+    private const val MAX_BOOKLETS = 4
     private const val LINE_TOLERANCE = 3f
     private const val SCAN_LINE_TOLERANCE = 4f
     private val GRADE = Regex("\\b(\\d{1,2})\\s*\\.?\\s*sinif")

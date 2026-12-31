@@ -392,8 +392,8 @@ fun ProductSearchField(
         textStyle = MaterialTheme.typography.bodyMedium,
         shape = OptikShape.pill,
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            focusedContainerColor = restingFill(),
+            unfocusedContainerColor = restingFill(),
             unfocusedBorderColor = Color.Transparent,
             unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
             focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,

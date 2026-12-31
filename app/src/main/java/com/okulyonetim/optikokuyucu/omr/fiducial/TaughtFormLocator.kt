@@ -32,6 +32,11 @@ internal class TaughtFormLocator(private val form: TaughtForm) {
     private val weights = form.solids.map { mark -> 1.0 / sqrt(form.solids.count { looksLike(mark, it) }.toDouble()) }
     private val pairs = anchorPairs()
 
+    /** Marks along the edge look alike; each may only be taken for itself. */
+    private val solidReach = form.solids.minOfOrNull { mark ->
+        form.solids.filter { it !== mark && it.coloured == mark.coloured && looksLike(mark, it) }.minOfOrNull { hypot(it.x - mark.x, it.y - mark.y) } ?: CLOSE_REACH * 3
+    }?.let { min(CLOSE_REACH, it * 0.4) } ?: CLOSE_REACH
+
     /** Whether the sheet has enough print of its own to be found again. */
     val isFindable: Boolean get() = landmarks.count >= MIN_LANDMARKS
 
@@ -76,7 +81,9 @@ internal class TaughtFormLocator(private val form: TaughtForm) {
     private fun finish(image: GrayImage, field: Field, fit: LandmarkFit): CanonicalRegistration? {
         val rough = fit.registration.templateToImage
         val close = landmarks.fit(image, rough, CLOSE_REACH, solidMatches(rough, field))?.takeIf { it.share >= MIN_SHARE } ?: return null
-        return refiner.refine(image, close.registration, emptyList())
+        val found = refiner.refine(image, close.registration, emptyList()) ?: return null
+        // Rows of bubbles look alike. Print of its own shows whether they were taken for their neighbours.
+        return found.takeIf { (landmarks.fit(image, it.templateToImage, SURE_REACH)?.share ?: 0.0) >= MIN_SHARE }
     }
 
     /** Solid shapes where [transform] expects them; on a sheet with little text they steady the fit. */
@@ -84,7 +91,7 @@ internal class TaughtFormLocator(private val form: TaughtForm) {
         val onPaper = fromPaper(transform)
         return form.solids.mapNotNull { mark ->
             val scale = scaleAt(onPaper, mark) ?: return@mapNotNull null
-            partner(onPaper, field, mark, scale, CLOSE_REACH)
+            partner(onPaper, field, mark, scale, solidReach)
                 ?.let { PointCorrespondence(ImagePoint(it.x, it.y), TemplatePoint(mark.x / form.bubbleShape, mark.y)) }
         }
     }
@@ -252,6 +259,7 @@ internal class TaughtFormLocator(private val form: TaughtForm) {
         private const val VOTE_TOLERANCE = 40.0
         private const val WIDE_REACH = 56.0
         private const val CLOSE_REACH = 16.0
+        private const val SURE_REACH = 10.0
         private const val MIN_ROUGH_SHARE = 0.3
         private const val SURE_SHARE = 0.75
         private const val MIN_SHARE = 0.45

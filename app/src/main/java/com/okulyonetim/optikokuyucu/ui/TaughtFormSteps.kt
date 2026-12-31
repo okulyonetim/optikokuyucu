@@ -1,6 +1,7 @@
 package com.okulyonetim.optikokuyucu.ui
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +61,7 @@ import com.okulyonetim.optikokuyucu.omr.designer.TaughtAreaKind
 import com.okulyonetim.optikokuyucu.omr.designer.TaughtFormSuggestions
 import com.okulyonetim.optikokuyucu.omr.designer.inSheetOrder
 import com.okulyonetim.optikokuyucu.omr.fiducial.BubbleGrid
+import com.okulyonetim.optikokuyucu.omr.fiducial.BubbleLattice
 import com.okulyonetim.optikokuyucu.omr.fiducial.TaughtForm
 import com.okulyonetim.optikokuyucu.omr.geometry.ImagePoint
 import com.okulyonetim.optikokuyucu.settings.AppSettingsRepository
@@ -212,10 +214,17 @@ internal fun TeachAreasStep(
     var frame by remember { mutableStateOf<Rect?>(null) }
     /** Düzenlenen alan ve listedeki yeri; yeni alanda yer yoktur. */
     var editing by remember { mutableStateOf<Pair<Int?, TaughtArea>?>(null) }
+    /** Çerçeveye oturtulan, öğretmenin sütun ve satır sayısını denetlediği balonlar. */
+    var placing by remember { mutableStateOf<PlacedGrid?>(null) }
     val measurer = rememberTextMeasurer()
 
     fun begin(grid: BubbleGrid) {
         editing = null to newArea(grid, current)
+    }
+
+    BackHandler(enabled = placing != null || framing) {
+        placing = null
+        framing = false
     }
 
     val handle = remember(sheet) {
@@ -234,12 +243,20 @@ internal fun TeachAreasStep(
                 val drawn = frame
                 frame = null
                 if (cancelled || drawn == null) return
+                if (min(drawn.width, drawn.height) < TaughtForm.BUBBLE_RADIUS * 1.5) {
+                    feedback.warning("Çerçeve çok küçük. Alanın ilk balonundan son balonuna kadar sürükle.")
+                    return
+                }
                 framing = false
                 val grid = TaughtFormSuggestions.gridIn(sheet.form, drawn.left.toDouble(), drawn.top.toDouble(), drawn.right.toDouble(), drawn.bottom.toDouble())
-                if (grid == null) feedback.warning("Çerçevenin içinde düzgün sıralanmış balon yok. Yalnız bir alanın balonlarını çerçevele.") else begin(grid)
+                if (grid != null && grid.fills(drawn)) begin(grid)
+                else BubbleLattice(sheet.print, drawn.left.toDouble(), drawn.top.toDouble(), drawn.right.toDouble(), drawn.bottom.toDouble()).let { lattice ->
+                    placing = PlacedGrid(lattice, lattice.best(sheet.form))
+                }
             }
 
             override fun tap(point: Offset, reach: Float) {
+                if (placing != null) return
                 val margin = TaughtForm.BUBBLE_RADIUS * 1.4
                 val index = current.indexOfFirst {
                     point.x in it.grid.left - margin..it.grid.right + margin && point.y in it.grid.top - margin..it.grid.bottom + margin
@@ -259,7 +276,8 @@ internal fun TeachAreasStep(
             handle = handle,
             modifier = Modifier.weight(1f).fillMaxWidth().background(BOARD)
         ) { view ->
-            areas.forEach { drawArea(it, view, measurer) }
+            val placed = placing
+            if (placed == null) areas.forEach { drawArea(it, view, measurer) } else drawBubbles(placed.grid, view)
             frame?.let { drawn ->
                 val from = view.at(drawn.left.toDouble(), drawn.top.toDouble())
                 val size = Size(drawn.width * view.scale, drawn.height * view.scale)
@@ -267,12 +285,30 @@ internal fun TeachAreasStep(
                 drawRect(OptikOverlay.selection, from, size, style = Stroke(2.dp.toPx()))
             }
         }
-        BottomArea {
+        val placed = placing
+        if (placed != null) BottomArea {
+            Text(
+                "Mavi halkalar balonların tam üstüne gelmeli. Gelmiyorsa sayıları düzelt. İki parmakla yakınlaştırıp bakabilirsin.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            AreaStepper("Sütun", placed.grid.columns.size, 1, placed.lattice.mostColumns) { placing = placed.with(it, placed.grid.rows.size) }
+            AreaStepper("Satır", placed.grid.rows.size, 1, placed.lattice.mostRows) { placing = placed.with(placed.grid.columns.size, it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(OptikSpacing.sm)) {
+                ProductSecondaryButton(onClick = { placing = null }, modifier = Modifier.weight(1f), shape = OptikShape.md) {
+                    Text("Vazgeç", style = MaterialTheme.typography.labelLarge)
+                }
+                ProductPrimaryButton("Bu balonlar", {
+                    placing = null
+                    begin(placed.grid)
+                }, Modifier.weight(1f))
+            }
+        } else BottomArea {
             Text(
                 when {
-                    framing -> "Parmağını sürükleyerek bir alanın bütün balonlarını çerçevenin içine al."
+                    framing -> "Parmağını alanın ilk balonundan son balonuna sürükle. Balonların hepsi çerçevenin içinde kalsın."
                     areas.isEmpty() -> "Kağıtta bir dersin balonlarına dokun."
-                    else -> "Yanlış veya eksik olanı düzelt: renkli alana dokununca açılır, boştaki balonlara dokununca yeni alan eklenir."
+                    else -> "Yanlış alana dokunup düzelt. Eksik veya kısa kalan alanın çevresine çerçeve çiz, eskisinin yerine geçer."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -319,8 +355,22 @@ internal fun TeachAreasStep(
     }
 }
 
+/** Bir çerçevenin içine yerleştirilen balonlar. */
+private class PlacedGrid(val lattice: BubbleLattice, val grid: BubbleGrid) {
+    fun with(columns: Int, rows: Int) = PlacedGrid(lattice, lattice.with(columns, rows))
+}
+
+/** Çerçevenin içinde kalan kenarda bulunamamış bir sıra balon daha olabilir. */
+private fun BubbleGrid.fills(frame: Rect): Boolean {
+    fun step(places: List<Double>) = places.zipWithNext { a, b -> b - a }.minOrNull() ?: (TaughtForm.BUBBLE_RADIUS * 2.6)
+    return left - frame.left < step(columns) && frame.right - right < step(columns) && top - frame.top < step(rows) && frame.bottom - bottom < step(rows)
+}
+
 /** Yeni alanın ne olduğu tahmin edilir; öğretmen açılan pencerede değiştirebilir. */
 private fun newArea(grid: BubbleGrid, others: List<TaughtArea>): TaughtArea {
+    // Kısa kalan bir alanın yeniden çizilen hâli: adı ve türü belli.
+    val same = others.filter { it.overlaps(TaughtArea(it.kind, it.name, grid)) }.singleOrNull()?.copy(grid = grid, questionCount = grid.rows.size)
+    if (same != null && same.problem() == null) return same
     val kind = when {
         grid.rows.size == 1 || grid.columns.size == 1 -> TaughtAreaKind.BOOKLET
         grid.rows.size == 10 && grid.columns.size > 5 || grid.columns.size == 10 -> TaughtAreaKind.NUMBER
@@ -529,14 +579,27 @@ private fun DrawScope.drawArea(area: TaughtArea, view: SheetView, measurer: Text
     drawRoundRect(ink.copy(alpha = 0.16f), from, size, corner)
     drawRoundRect(ink, from, size, corner, style = Stroke(2.dp.toPx()))
     if (measurer == null) return
+    fun measured(share: Float) =
+        measurer.measure(area.name, TextStyle(color = Color.White, fontSize = 11.sp * share, fontWeight = FontWeight.SemiBold), maxLines = 1)
     // The name stands inside its area; in a narrow column it is turned so that it cannot cover a neighbour.
-    val text = measurer.measure(area.name, TextStyle(color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+    val turned = measured(1f).size.width + 10.dp.toPx() > size.width && size.height > size.width
+    val room = if (turned) size.height else max(size.width, 60.dp.toPx())
+    val text = measured((room / (measured(1f).size.width + 12.dp.toPx())).coerceIn(0.6f, 1f))
     val label = Size(text.size.width + 10.dp.toPx(), text.size.height + 4.dp.toPx())
-    val middle = Offset(from.x + size.width / 2, from.y + size.height / 2)
-    rotate(if (label.width > size.width && size.height > size.width) -90f else 0f, middle) {
+    // One or two rows would vanish behind their name, so it stands above them.
+    val low = !turned && size.height < label.height * 2
+    val middle = Offset(from.x + size.width / 2, if (low) from.y - label.height / 2 - 1.dp.toPx() else from.y + size.height / 2)
+    rotate(if (turned) -90f else 0f, middle) {
         val place = middle - Offset(label.width / 2, label.height / 2)
         drawRoundRect(ink, place, label, CornerRadius(6.dp.toPx()))
         drawText(text, topLeft = place + Offset(5.dp.toPx(), 2.dp.toPx()))
+    }
+}
+
+private fun DrawScope.drawBubbles(grid: BubbleGrid, view: SheetView) {
+    val radius = TaughtForm.BUBBLE_RADIUS.toFloat() * view.scale
+    grid.columns.forEach { x ->
+        grid.rows.forEach { y -> drawCircle(OptikOverlay.selection, radius, view.at(x, y), style = Stroke(1.6.dp.toPx())) }
     }
 }
 

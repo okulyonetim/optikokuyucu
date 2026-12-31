@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.okulyonetim.optikokuyucu.camera.LiveOmrReadResult
+import com.okulyonetim.optikokuyucu.exam.ExamParticipant
 import com.okulyonetim.optikokuyucu.exam.ExamScanIntake
 import com.okulyonetim.optikokuyucu.exam.ExamScanProgress
 import com.okulyonetim.optikokuyucu.exam.FileExamRepository
@@ -89,6 +90,9 @@ fun ExamScannerScreen(
     var notice by remember { mutableStateOf<ScanNotice?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var replacing by remember { mutableStateOf(false) }
+    // Papers whose student the teacher still has to pick, the first one is on screen.
+    var nameless by remember { mutableStateOf<List<NamelessPaper>>(emptyList()) }
+    var assigning by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         // Lets a replacement that has already started finish instead of interrupting its file writes.
@@ -107,12 +111,41 @@ fun ExamScannerScreen(
         if (cameraSettings.showStudentSummary || saved.reviewReasons.isNotEmpty()) notice = ScanNotice.of(saved)
     }
 
+    fun askForStudent(saved: ScanIntakeResult.Saved) {
+        // The last sheet may still arrive while the screen is being closed.
+        if (worker.isShutdown) return
+        worker.execute {
+            val choices = runCatching { intake.studentChoices() }.getOrNull()?.takeUnless { it.isEmpty } ?: return@execute
+            mainExecutor.execute { nameless = nameless + NamelessPaper(saved, choices) }
+        }
+    }
+
+    fun assign(paper: NamelessPaper, student: ExamParticipant) {
+        assigning = true
+        worker.execute {
+            val outcome = runCatching { intake.assign(paper.saved.row.scanRecordId, student) }
+            // The next paper must not be offered the student who has just been taken.
+            val choices = runCatching { intake.studentChoices() }.getOrNull()
+            mainExecutor.execute {
+                assigning = false
+                outcome.onSuccess { saved ->
+                    nameless = (nameless - paper).map { waiting -> choices?.let { NamelessPaper(waiting.saved, it) } ?: waiting }
+                    progress = saved.progress
+                    notice = ScanNotice.of(saved)
+                }.onFailure { errorMessage = it.message ?: "Öğrenci kaydedilemedi." }
+            }
+        }
+    }
+
     fun onSheetRead(result: LiveOmrReadResult): ScanFeedback {
         val outcome = runCatching { intake.accept(result) }
         mainExecutor.execute {
             outcome.onSuccess { accepted ->
                 when (accepted) {
-                    is ScanIntakeResult.Saved -> showSaved(accepted)
+                    is ScanIntakeResult.Saved -> {
+                        showSaved(accepted)
+                        if (accepted.lacksStudent) askForStudent(accepted)
+                    }
                     is ScanIntakeResult.AlreadyRead ->
                         if (accepted.sheet.repeatedInSession) {
                             notice = ScanNotice.alreadyRead(accepted)
@@ -201,6 +234,17 @@ fun ExamScannerScreen(
                     }
                 ) { Text(if (replacing) "Güncelleniyor…" else "Güncelle") }
             }
+        )
+    }
+
+    nameless.firstOrNull()?.takeIf { pendingSheets.isEmpty() }?.let { paper ->
+        ScanStudentPicker(
+            paper = paper,
+            waiting = nameless.size,
+            templateSelection = exam.templateSelection,
+            enabled = !assigning,
+            onPick = { student -> assign(paper, student) },
+            onLater = { nameless = nameless - paper }
         )
     }
 

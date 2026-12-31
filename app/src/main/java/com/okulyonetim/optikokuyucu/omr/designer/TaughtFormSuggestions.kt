@@ -28,6 +28,9 @@ object TaughtFormSuggestions {
         "geometri" to "Geometri", "edebiyat" to "Edebiyat", "cografya" to "Coğrafya", "tarih" to "Tarih", "felsefe" to "Felsefe"
     )
 
+    private val STUDENT = listOf("ogrenci", "ogr", "numara")
+    private val OTHER_NUMBERS = listOf("okul", "kurum", "kimlik", "tckimlik", "gsm", "telefon", "sinif", "sube", "salon", "grup")
+
     /** The bubbles of the printed block at this place, or null beside every bubble. */
     fun gridAt(form: TaughtForm, x: Double, y: Double): BubbleGrid? {
         val nearest = form.bubbles.minByOrNull { hypot(it.x - x, it.y - y) } ?: return null
@@ -48,8 +51,9 @@ object TaughtFormSuggestions {
         val blocks = blocks(form)
         val names = blocks.associateWith { lessonName(it, words) }
         val number = blocks.filter { it.columns.size in 3..TaughtArea.MAX_DIGITS && names[it] == null && looksLikeNumber(it, blocks) }
-            // Group number, school number and identity number stand side by side; four to six digits are usual.
-            .minByOrNull { abs(it.columns.size - 5) }
+            // School code, student number and identity number stand side by side; the heading tells, or else
+            // the length: four to six digits are usual.
+            .minWithOrNull(compareBy({ numberHeading(it, words) }, { abs(it.columns.size - 5) }))
         val lessons = blocks
             .filter { it !== number && it.columns.size in 3..5 && it.rows.size >= MIN_QUESTIONS && (names[it] != null || !looksLikeNumber(it, blocks)) }
             .map { TaughtArea(TaughtAreaKind.LESSON, names[it].orEmpty(), it) }
@@ -70,6 +74,17 @@ object TaughtFormSuggestions {
             heading.minOf { hypot(maxOf(field.left - it.right, it.left - field.right, 0.0), it.centerY - field.top) }
         }
         return field?.let { TaughtArea(TaughtAreaKind.BOOKLET, TaughtAreaKind.BOOKLET.label, it) }
+    }
+
+    /** 0 when the heading names the student, 2 when it names something else that has a number. */
+    private fun numberHeading(grid: BubbleGrid, words: List<PrintedWord>): Int {
+        val above = words.filter { it.bottom < grid.top && it.top > grid.top - HEADING_HEIGHT && it.centerX in grid.left - HEADING_SIDE..grid.right + HEADING_SIDE }
+            .map { word -> TurkishText.searchKey(word.text).filter(Char::isLetter) }
+        return when {
+            above.any { word -> STUDENT.any(word::startsWith) } -> 0
+            above.any { word -> OTHER_NUMBERS.any(word::startsWith) } -> 2
+            else -> 1
+        }
     }
 
     /** The lesson printed above the block. */

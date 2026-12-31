@@ -65,9 +65,24 @@ object AnswerKeyPdfReader {
         }
 
     /** The middle of a word stands in for its baseline; a comma or a "Ç" would pull the lower edge down. */
-    private fun recognised(picture: Bitmap, page: Int, scale: Float): List<PdfWord> = PictureText.read(picture).map { word ->
-        PdfWord(word.text, page, word.left.toFloat() * scale, word.right.toFloat() * scale, word.centerY.toFloat() * scale)
+    private fun recognised(picture: Bitmap, page: Int, scale: Float): List<PdfWord> {
+        val short = minOf(picture.width, picture.height)
+        // Letters of a picture sent by WhatsApp are often only eight pixels high.
+        val size = (READ_SIDE / short).coerceIn(1f, MAX_ENLARGED)
+        val large = if (size > 1f) picture.scaled(size) else picture
+        val words = PictureText.read(large).map { word ->
+            PdfWord(word.text, page, word.left.toFloat(), word.right.toFloat(), word.centerY.toFloat(), (word.bottom - word.top).toFloat())
+        }
+        if (words.isEmpty()) return words
+        // The check needs far fewer pixels than a photo has.
+        val part = (CHECK_SIDE / minOf(large.width, large.height)).coerceAtMost(1f)
+        val print = SheetPhoto.gray(if (part < 1f) large.scaled(part) else large)
+        return PictureKeyLetters(print).checked(words.map { it.times(part) }).map { it.times(scale / size / part) }
     }
+
+    private fun Bitmap.scaled(by: Float): Bitmap = Bitmap.createScaledBitmap(this, (width * by).toInt(), (height * by).toInt(), true)
+
+    private fun PdfWord.times(by: Float): PdfWord = copy(left = left * by, right = right * by, baseline = baseline * by, height = height * by)
 
     private class WordCollector : PDFTextStripper() {
         private val words = mutableListOf<PdfWord>()
@@ -84,9 +99,11 @@ object AnswerKeyPdfReader {
             val word = StringBuilder()
             var left = 0f
             var right = 0f
+            var height = 0f
             fun finish(baseline: Float) {
-                if (word.isNotEmpty()) words += PdfWord(word.toString(), currentPageNo, left, right, baseline)
+                if (word.isNotEmpty()) words += PdfWord(word.toString(), currentPageNo, left, right, baseline, height)
                 word.clear()
+                height = 0f
             }
             textPositions.forEach { glyph ->
                 val letter = glyph.unicode.orEmpty()
@@ -96,6 +113,7 @@ object AnswerKeyPdfReader {
                     if (word.isEmpty()) left = start
                     word.append(letter.trim())
                     right = start + glyph.widthDirAdj
+                    height = maxOf(height, glyph.heightDir)
                 }
             }
             textPositions.lastOrNull()?.let { finish(it.yDirAdj) }
@@ -107,6 +125,9 @@ object AnswerKeyPdfReader {
     private const val MIN_CELL_GAP = 4f
     /** 200 dots per inch: small print stays readable and a page still fits into memory. */
     private const val SCAN_SCALE = 2.8f
+    private const val READ_SIDE = 1900f
+    private const val MAX_ENLARGED = 4f
+    private const val CHECK_SIDE = 1900f
     /** A4 in points, the unit all distances of the parser are given in. */
     private const val PAGE_WIDTH = 595f
 }

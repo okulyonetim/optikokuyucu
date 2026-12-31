@@ -23,13 +23,18 @@ internal class KeyLine(val page: Int, val baseline: Float, val words: List<PdfWo
             BOOKLET_STARTS.firstNotNullOfOrNull { it.find(pair) }?.let { it.groupValues[1] to words[index].center }
         }
         val letter = named.minByOrNull { abs(it.second - x) }?.first ?: BOOKLET_PATTERNS.firstNotNullOfOrNull { it.find(key)?.groupValues?.get(1) }
+            ?: BOOKLET_IN_HEADING.takeIf { HEADING.containsMatchIn(key) }?.find(key)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
+            ?: words.firstOrNull { it.isLarge }?.text
         return letter?.uppercase(Locale.ROOT)
     }
 
     companion object {
         fun of(words: List<PdfWord>, tolerance: Float): List<KeyLine> = words.groupBy { it.page }.toSortedMap().flatMap { (page, onPage) ->
             val lines = mutableListOf<MutableList<PdfWord>>()
-            onPage.sortedBy { it.baseline }.forEach { word ->
+            val usual = onPage.map { it.height }.sorted()[onPage.size / 2]
+            onPage.sortedBy { it.baseline }.map { word ->
+                word.copy(isLarge = usual > 0f && word.height > usual * LARGE && word.text.length == 1 && word.text[0] in 'A'..'H')
+            }.forEach { word ->
                 val current = lines.lastOrNull()
                 if (current != null && word.baseline - current.first().baseline <= tolerance) current += word
                 else lines += mutableListOf(word)
@@ -57,6 +62,10 @@ internal class KeyLine(val page: Int, val baseline: Float, val words: List<PdfWo
 
         private val NUMBER_AND_ANSWER = Regex("(\\d{1,3})\\s*[.):\\-–=]*\\s*\\(?([A-Ea-e])\\)?")
         private val SEVERAL = Regex("(?:\\d{1,3}[.):\\-–=]*[A-E][,;/|]+)+\\d{1,3}[.):\\-–=]*[A-E]")
+        private const val LARGE = 2f
+        /** "DENEME SINAVI 8 (B) CEVAP ANAHTARI" */
+        private val HEADING = Regex("cevap|anahtar|deneme|sinav")
+        private val BOOKLET_IN_HEADING = Regex("\\(\\s*([a-h])\\s*\\)|\\b([a-h])\\s+cevap\\s+anahtar")
         private val BOOKLET_STARTS = listOf(
             Regex("^([a-h])\\s*(?:kitapci|grubu\\b)"),
             Regex("^kitapcik\\s*(?:turu)?\\s*[:-]?\\s*([a-h])\\b")

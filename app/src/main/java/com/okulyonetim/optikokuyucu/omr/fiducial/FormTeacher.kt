@@ -43,8 +43,9 @@ object FormTeacher {
         val down = (distance(points[0], points[3]) + distance(points[1], points[2])) / 2
         require(min(across, down) >= MIN_SIDE) { "Kağıt fotoğrafta çok küçük görünüyor. Biraz yaklaşıp yeniden çek." }
 
-        // First look: the paper as the corners give it, at the size it has in the photo.
-        val size = min(1.0, FIRST_LONG_SIDE / max(across, down))
+        // First look: the paper as the corners give it. A small picture is enlarged, because the size of
+        // a bubble of a few pixels cannot be told apart from the next size.
+        val size = min(MAX_ENLARGED, FIRST_LONG_SIDE / max(across, down))
         val firstWidth = (across * size).toInt()
         val firstHeight = (down * size).toInt()
         val toFirst = CanonicalHomographySolver.solveFourPointTransform(
@@ -57,12 +58,31 @@ object FormTeacher {
         }
 
         // Second look: rows level, columns upright, every bubble ten units wide to each side.
-        val level = SheetStraightener.straighten(rough).coefficients()
-        val scale = doubleArrayOf(
-            TaughtForm.BUBBLE_RADIUS / rough.radiusX, 0.0, 0.0, 0.0, TaughtForm.BUBBLE_RADIUS / rough.radiusY, 0.0, 0.0, 0.0, 1.0
-        )
-        val toSheet = multiply(scale, multiply(level, toFirst))
-        val edges = points.map { requireNotNull(ProjectiveTransform(normal(toSheet)).map(it.x, it.y)) }
+        val level = multiply(SheetStraightener.straighten(rough).coefficients(), toFirst)
+        var radiusX = rough.radiusX
+        var radiusY = rough.radiusY
+        var sheet = levelSheet(photo, points, level, radiusX, radiusY)
+        repeat(SIZE_ROUNDS) {
+            // Rings in full rows and columns are most likely bubbles; they give the size better than the first
+            // look. Every block has one vote, so that a large one with the gaps instead of the bubbles loses.
+            val finder = BubbleFinder(sheet.image)
+            val sizes = bubbles(sheet.image).orEmpty().groupBy { it.block }.values.filter { it.size >= SIZE_BLOCK }
+                .sortedByDescending { it.size }.take(SIZE_VOTES).map { finder.sizeAt(TaughtForm.BUBBLE_RADIUS, it) }
+            if (sizes.isEmpty()) return sheet
+            val x = sizes.map { it.first }.sorted()[sizes.size / 2]
+            val y = sizes.map { it.second }.sorted()[sizes.size / 2]
+            if (abs(x / TaughtForm.BUBBLE_RADIUS - 1) < SAME_SIZE && abs(y / TaughtForm.BUBBLE_RADIUS - 1) < SAME_SIZE) return sheet
+            radiusX *= x / TaughtForm.BUBBLE_RADIUS
+            radiusY *= y / TaughtForm.BUBBLE_RADIUS
+            sheet = levelSheet(photo, points, level, radiusX, radiusY)
+        }
+        return sheet
+    }
+
+    private fun levelSheet(photo: GrayImage, corners: List<ImagePoint>, level: DoubleArray, radiusX: Double, radiusY: Double): Sheet {
+        val scale = doubleArrayOf(TaughtForm.BUBBLE_RADIUS / radiusX, 0.0, 0.0, 0.0, TaughtForm.BUBBLE_RADIUS / radiusY, 0.0, 0.0, 0.0, 1.0)
+        val toSheet = multiply(scale, level)
+        val edges = corners.map { requireNotNull(ProjectiveTransform(normal(toSheet)).map(it.x, it.y)) }
         val left = edges.minOf { it.first }
         val top = edges.minOf { it.second }
         val space = TemplateSize(ceil(edges.maxOf { it.first } - left), ceil(edges.maxOf { it.second } - top))
@@ -73,23 +93,28 @@ object FormTeacher {
         val toPhoto = ProjectiveTransform(normal(inverted(multiply(move, toSheet))))
         return Sheet(
             image = warpGray(photo, toPhoto, space.width.toInt(), space.height.toInt()),
-            bubbleShape = rough.radiusX / rough.radiusY,
+            bubbleShape = radiusX / radiusY,
             toPhoto = toPhoto,
             photo = photo
         )
     }
 
-    internal fun of(straight: Sheet): TaughtForm {
-        val sheet = straight.image
+    private fun bubbles(sheet: GrayImage): List<SheetBubble>? {
         val finder = BubbleFinder(sheet)
         val radius = TaughtForm.BUBBLE_RADIUS
-        val found = requireNotNull(finder.find(radius, radius)) { "Fotoğraftaki balonlar yeterince net değil." }
-        val bubbles = BubbleBlocks(radius) { x, y -> finder.hasTrace(radius, x, y) }.arrange(found.bubbles)
+        return finder.find(radius, radius)?.let { found ->
+            BubbleBlocks(radius) { x, y, whole -> finder.strengthAt(radius, x, y, whole) }.arrange(found.bubbles)
+        }
+    }
+
+    internal fun of(straight: Sheet): TaughtForm {
+        val sheet = straight.image
+        val bubbles = requireNotNull(bubbles(sheet)) { "Fotoğraftaki balonlar yeterince net değil." }
         require(bubbles.size >= MIN_BUBBLES) { "Formda düzenli sıralanmış cevap balonu bulunamadı." }
         return TaughtForm(
             space = TemplateSize(sheet.width.toDouble(), sheet.height.toDouble()),
             picture = evenlyLit(sheet, PaperLight(sheet)).shrunk(TaughtForm.PICTURE_UNIT.toInt()),
-            solids = solids(straight.undistorted(), radius),
+            solids = solids(straight.undistorted(), TaughtForm.BUBBLE_RADIUS),
             bubbles = bubbles,
             bubbleShape = straight.bubbleShape
         )
@@ -120,8 +145,13 @@ object FormTeacher {
 
     private const val MIN_SIDE = 500.0
     private const val FIRST_LONG_SIDE = 1900.0
+    private const val MAX_ENLARGED = 3.0
     private const val MAX_SPACE = 4_000.0
     private const val MIN_BUBBLES = 12
+    private const val SIZE_ROUNDS = 3
+    private const val SIZE_BLOCK = 20
+    private const val SIZE_VOTES = 9
+    private const val SAME_SIZE = 0.015
     private const val EDGE = 0.012
     private const val PAPER_WHITE = 0.93f
 }

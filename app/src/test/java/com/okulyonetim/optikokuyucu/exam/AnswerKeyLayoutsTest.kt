@@ -183,4 +183,50 @@ class AnswerKeyLayoutsTest {
         assertEquals(listOf("Matematik 5"), file.gaps)
         assertTrue(file.warningFor(emptyList()).orEmpty().startsWith("Dosya taranmış bir resim"))
     }
+
+    /** Lesson names on the left, ten answers a line; [top] is where the booklet begins. */
+    private fun lines(top: Float, booklet: Int) = lessons.forEachIndexed { index, (name, _) ->
+        put(name, 40f, top + 30 + index * 50)
+        answers(index, 20, booklet).forEachIndexed { row, choice -> put("${row + 1}-$choice", 170f + row % 10 * 38, top + 24 + index * 50 + row / 10 * 14) }
+    }
+
+    @Test
+    fun `the booklet stands in brackets in the title`() {
+        put("8. SINIF DENEME SINAVI - 8 (B) CEVAP ANAHTARI", 120f, 40f)
+        lines(60f, 1)
+        assertEquals(listOf(PdfBookletAnswers("B", expected(20, 1))), read().booklets)
+    }
+
+    @Test
+    fun `the booklet is only a large letter in the corner`() {
+        listOf("A", "B").forEachIndexed { booklet, letter ->
+            val top = 30f + booklet * 300
+            put("ÖRNEK DENEME SINAVI 1", 180f, top)
+            page += PdfWord(letter, 1, 500f, 540f, top + 14, height = 46f)
+            lines(top + 30, booklet)
+        }
+        page.replaceAll { if (it.height == 0f) it.copy(height = 9f) else it }
+        val file = read()
+        assertEquals(listOf(PdfBookletAnswers("A", expected(20, 0)), PdfBookletAnswers("B", expected(20, 1))), file.booklets)
+        assertFalse(file.bookletsByOrder)
+    }
+
+    @Test
+    fun `lists without booklet letters are taken in their order and the teacher is told`() {
+        repeat(2) { booklet -> lines(60f + booklet * 300, booklet) }
+        val file = read()
+        assertEquals(listOf(PdfBookletAnswers("A", expected(20, 0)), PdfBookletAnswers("B", expected(20, 1))), file.booklets)
+        assertTrue(file.warningFor(emptyList()).orEmpty().contains("sırayla A, B sayıldı"))
+    }
+
+    @Test
+    fun `lists are not given to a booklet by order when a lesson is missing`() {
+        lines(60f, 0)
+        val second = page.size
+        lines(360f, 1)
+        // The heading of the second Türkçe list was not read.
+        page.removeAt(second)
+        val message = assertThrows(IllegalArgumentException::class.java) { read(scanned = true) }.message.orEmpty()
+        assertTrue(message, message.contains("birden fazla cevap listesi"))
+    }
 }

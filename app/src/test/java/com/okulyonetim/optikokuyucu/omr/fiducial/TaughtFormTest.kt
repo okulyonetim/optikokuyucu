@@ -142,6 +142,45 @@ class TaughtFormTest {
     }
 
     @Test
+    fun `a small blurred picture gives the same form`() {
+        // As a picture from the web: the sheet is only 560 pixels wide.
+        val corners = listOf(0.0 to 0.0, 560.0 to 0.0, 560.0 to 790.0, 0.0 to 790.0)
+        val learned = FormTeacher.learn(sheet().photo(560, 790, corners), SheetPainter.corners(corners)).form
+        val areas = TaughtFormSuggestions.of(learned, listOf(BOOKLET_WORD))
+
+        assertEquals(listOf(4 to 20, 4 to 20, 4 to 20), areas.filter { it.kind == TaughtAreaKind.LESSON }.map { it.grid.columns.size to it.grid.rows.size })
+        assertEquals(5, areas.single { it.kind == TaughtAreaKind.NUMBER }.digitCount)
+        assertEquals(1.0, learned.bubbleShape, 0.06)
+    }
+
+    @Test
+    fun `bubbles are laid over pale print inside a rough frame`() {
+        val learned = FormTeacher.learn(blank, SheetPainter.corners(STRAIGHT))
+        // An eighth of the ink is left: too little for the search.
+        val pale = GrayImage(learned.sheet.width, learned.sheet.height, ByteArray(learned.sheet.pixels.size) { (232 - (232 - (learned.sheet.pixels[it].toInt() and 0xFF)) / 8).toByte() })
+        val number = TaughtFormSuggestions.of(form).single { it.kind == TaughtAreaKind.NUMBER }.grid
+        val lattice = BubbleLattice(pale, number.left - 18, number.top - 7, number.right + 13, number.bottom + 19)
+        val found = lattice.best(form)
+
+        assertEquals(5 to 10, found.columns.size to found.rows.size)
+        number.columns.zip(found.columns).forEach { (expected, place) -> assertEquals(expected, place, 3.0) }
+        number.rows.zip(found.rows).forEach { (expected, place) -> assertEquals(expected, place, 3.0) }
+        assertEquals(4 to 9, lattice.with(4, 9).let { it.columns.size to it.rows.size })
+    }
+
+    @Test
+    fun `bubbles added by hand become part of the form`() {
+        val grid = TaughtFormSuggestions.of(form).first().grid
+        assertTrue(form.including(listOf(grid)) === form)
+
+        val without = TaughtForm(form.space, form.picture, form.solids, form.bubbles.filterNot { it.x in grid.left - 1..grid.right + 1 && it.y in grid.top - 1..grid.bottom + 1 }, form.bubbleShape)
+        val completed = without.including(listOf(grid))
+        assertEquals(form.bubbles.size, completed.bubbles.size)
+        val found = TaughtFormSuggestions.gridAt(completed, grid.left, grid.rows[7])
+        assertEquals(4 to 20, found?.let { it.columns.size to it.rows.size })
+    }
+
+    @Test
     fun `the form survives saving and can be changed later`() {
         val document = document()
         val stored = DesignerDocumentCodec.decode(DesignerDocumentCodec.encode(document))

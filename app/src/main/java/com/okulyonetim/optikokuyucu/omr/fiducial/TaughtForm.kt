@@ -1,6 +1,7 @@
 package com.okulyonetim.optikokuyucu.omr.fiducial
 
 import com.okulyonetim.optikokuyucu.omr.bubble.GrayImage
+import com.okulyonetim.optikokuyucu.omr.geometry.ProjectiveTransform
 import com.okulyonetim.optikokuyucu.omr.template.FiducialCorner
 import com.okulyonetim.optikokuyucu.omr.template.FiducialSpec
 import com.okulyonetim.optikokuyucu.omr.template.TemplateRect
@@ -11,6 +12,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -44,6 +46,24 @@ class TaughtForm internal constructor(
      */
     val bubbleShape: Double
 ) {
+    /** One pixel per unit, for a form that was saved without its photo. */
+    internal fun enlargedPicture(): GrayImage = warpGray(
+        picture, ProjectiveTransform(doubleArrayOf(1.0 / PICTURE_UNIT, 0.0, 0.0, 0.0, 1.0 / PICTURE_UNIT, 0.0, 0.0, 0.0, 1.0)), space.width.toInt(), space.height.toInt()
+    )
+
+    /** The form with the bubbles of [grids], also of those that were laid over the print by hand. */
+    internal fun including(grids: List<BubbleGrid>): TaughtForm {
+        var all = bubbles
+        grids.forEach { grid ->
+            val places = grid.columns.flatMap { x -> grid.rows.map { y -> x to y } }
+            if (places.all { (x, y) -> all.any { abs(it.x - x) < BUBBLE_RADIUS / 2 && abs(it.y - y) < BUBBLE_RADIUS / 2 } }) return@forEach
+            val block = (all.maxOfOrNull { it.block } ?: -1) + 1
+            all = all.filterNot { it.x > grid.left - BUBBLE_RADIUS && it.x < grid.right + BUBBLE_RADIUS && it.y > grid.top - BUBBLE_RADIUS && it.y < grid.bottom + BUBBLE_RADIUS } +
+                places.map { (x, y) -> SheetBubble(x, y, block) }
+        }
+        return if (all === bubbles) this else TaughtForm(space, picture, solids, all, bubbleShape)
+    }
+
     private val encoded: ByteArray by lazy { TaughtFormCodec.encode(this) }
 
     fun toBytes(): ByteArray = encoded.copyOf()

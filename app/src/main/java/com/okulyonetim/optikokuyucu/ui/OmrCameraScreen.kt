@@ -185,6 +185,8 @@ private fun CameraPreviewContent(
         PreviewView(context).apply {
             implementationMode = PreviewView.ImplementationMode.PERFORMANCE
             scaleType = PreviewView.ScaleType.FILL_CENTER
+            // Reading a pile of papers takes minutes without a single touch.
+            keepScreenOn = true
         }
     }
     val settingsRepository = remember(context) {

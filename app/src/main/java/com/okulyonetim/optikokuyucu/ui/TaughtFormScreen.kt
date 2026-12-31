@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.okulyonetim.optikokuyucu.ocr.PictureText
+import com.okulyonetim.optikokuyucu.omr.bubble.GrayImage
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerDocument
 import com.okulyonetim.optikokuyucu.omr.designer.DesignerTemplateCompiler
 import com.okulyonetim.optikokuyucu.omr.designer.TaughtArea
@@ -40,8 +41,10 @@ import kotlinx.coroutines.withContext
 
 private enum class TeachStep { PHOTO, CORNERS, AREAS, SAVE }
 
-/** Tanıtılan kağıt ve ekranda gösterilen resmi. */
-internal class TaughtSheet(val form: TaughtForm, val picture: ImageBitmap)
+/** Tanıtılan kağıt ve ekranda gösterilen resmi. [print] aynı resmin formun ölçüsündeki hâlidir. */
+internal class TaughtSheet(val form: TaughtForm, val picture: ImageBitmap, print: () -> GrayImage) {
+    val print: GrayImage by lazy(print)
+}
 
 /**
  * Bir yayınevi formunu uygulamaya tanıtır: boş kağıdın fotoğrafı, dört köşesi, üzerindeki alanlar, adı.
@@ -61,7 +64,7 @@ internal fun TaughtFormScreen(
     var photo by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var corners by remember { mutableStateOf<List<ImagePoint>>(emptyList()) }
     var sheet by remember(document) {
-        mutableStateOf(document?.taughtForm?.let { TaughtSheet(it, SheetPhoto.picture(it.picture).asImageBitmap()) })
+        mutableStateOf(document?.taughtForm?.let { TaughtSheet(it, SheetPhoto.picture(it.picture).asImageBitmap()) { it.enlargedPicture() } })
     }
     var areas by remember(document) { mutableStateOf(document?.let(TaughtFormDocuments::areasOf).orEmpty()) }
     var name by rememberSaveable(document?.id) { mutableStateOf(document?.name.orEmpty()) }
@@ -101,7 +104,7 @@ internal fun TaughtFormScreen(
         }
 
     fun documentOf(form: TaughtForm): DesignerDocument = TaughtFormDocuments.document(
-        form = form,
+        form = form.including(areas.map { it.grid }),
         areas = areas,
         id = document?.id ?: "taught-${System.currentTimeMillis()}",
         name = name.trim().ifBlank { "Tanıtılan form" },
@@ -180,7 +183,7 @@ internal fun TaughtFormScreen(
                         val picture = SheetPhoto.picture(learned.sheet)
                         // Without readable headings the lessons are only called "Ders 1", "Ders 2"…
                         val words = runCatching { PictureText.read(picture) }.getOrDefault(emptyList())
-                        TaughtSheet(learned.form, picture.asImageBitmap()) to TaughtFormSuggestions.of(learned.form, words)
+                        TaughtSheet(learned.form, picture.asImageBitmap()) { learned.sheet } to TaughtFormSuggestions.of(learned.form, words)
                     }) { (learned, found) ->
                         sheet = learned
                         areas = found

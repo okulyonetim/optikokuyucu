@@ -207,58 +207,83 @@ fun ExamAnswerKeyEditor(
         persistAnswers(updated)
     }
 
-    fun saveCapturedKey(uri: Uri, source: AnswerKeySource) {
-        if (busy || !openCvReady) return
+    /** The key a teacher marked on one of the exam's own forms. */
+    fun readMarkedForm(uri: Uri, source: AnswerKeySource, openBooklet: String?): StoredAnswerKey {
+        val result = GalleryOmrReader.read(context = context, uri = uri, template = template, allowFullFrameFallback = true)
+        try {
+            result.requireReadable()
+            val capture = AnswerKeyCapture.fromRead(template.id, template.version, result.bubbleResult)
+            require(capture.successful) {
+                "Formda boş veya şüpheli sorular var: ${capture.invalidQuestionIds.take(8).joinToString(", ")}"
+            }
+            val targetBooklet = bindings.booklet(result.markGridResult)?.takeIf { it in bookletChoices } ?: openBooklet
+            if (bookletGridId != null) require(!targetBooklet.isNullOrBlank()) { "Kitapçık türünü seç." }
+            return StoredAnswerKey(
+                answerKey = requireNotNull(capture.answerKey),
+                variantGridId = if (targetBooklet.isNullOrBlank()) null else bookletGridId,
+                variantValue = targetBooklet,
+                source = source,
+                examId = exam.id
+            )
+        } finally {
+            result.bitmap.recycle()
+        }
+    }
+
+    /** The key a publisher printed as a table or a list. */
+    fun readPrintedKey(uri: Uri, openBooklet: String?): PdfKeyReviewState {
+        val file = AnswerKeyPdfReader.read(context, uri, sections)
+        val booklets = file.forBooklets(bookletChoices, openBooklet)
+        return PdfKeyReviewState(
+            booklets = booklets,
+            warning = file.warningFor(exam.participants.map { it.className } + exam.papers.map { it.className }, openBooklet),
+            replaces = booklets.any { read -> examKeys().any { it.variantValue == read.booklet && it.answerKey.answers.isNotEmpty() } }
+        )
+    }
+
+    fun fail(message: String) {
+        busy = false
+        status = message
+        feedback.error(message)
+    }
+
+    /** A photo or a picture from the gallery: a marked form, or the printed key of a publisher. */
+    fun importPicture(uri: Uri, source: AnswerKeySource) {
+        if (busy) return
+        val openBooklet = booklet
         busy = true
         status = "Cevap anahtarı okunuyor…"
         worker.execute {
-            runCatching {
-                val result = GalleryOmrReader.read(
-                    context = context,
-                    uri = uri,
-                    template = template,
-                    allowFullFrameFallback = true
-                )
-                try {
-                    result.requireReadable()
-                    val capture = AnswerKeyCapture.fromRead(template.id, template.version, result.bubbleResult)
-                    require(capture.successful) {
-                        "Boş veya şüpheli sorular var: ${capture.invalidQuestionIds.take(8).joinToString(", ")}"
+            val marked = runCatching {
+                check(openCvReady) { "Form okuyucu hazır değil." }
+                readMarkedForm(uri, source, openBooklet).also(repository::save)
+            }
+            val printed = if (marked.isSuccess) null else runCatching { readPrintedKey(uri, openBooklet) }
+            mainExecutor.execute {
+                val stored = marked.getOrNull()
+                val review = printed?.getOrNull()
+                when {
+                    stored != null -> {
+                        if (!stored.variantValue.isNullOrBlank()) booklet = stored.variantValue
+                        busy = false
+                        refreshKeys("Cevap anahtarı aktarıldı · ${stored.answerKey.answers.size} soru")
                     }
-                    val detectedBooklet = bindings.booklet(result.markGridResult)
-                    val targetBooklet = detectedBooklet?.takeIf { it in bookletChoices } ?: booklet
-                    if (bookletGridId != null) {
-                        require(!targetBooklet.isNullOrBlank()) { "Kitapçık türünü seçin." }
+                    review != null -> {
+                        busy = false
+                        status = ""
+                        pdfReview = review
                     }
-                    StoredAnswerKey(
-                        answerKey = requireNotNull(capture.answerKey),
-                        variantGridId = if (targetBooklet.isNullOrBlank()) null else bookletGridId,
-                        variantValue = targetBooklet,
-                        source = source,
-                        examId = exam.id
-                    ).also(repository::save)
-                } finally {
-                    result.bitmap.recycle()
-                }
-            }.onSuccess { stored ->
-                mainExecutor.execute {
-                    if (!stored.variantValue.isNullOrBlank()) booklet = stored.variantValue
-                    busy = false
-                    refreshKeys("Cevap anahtarı aktarıldı · ${stored.answerKey.answers.size} soru")
-                }
-            }.onFailure { error ->
-                mainExecutor.execute {
-                    busy = false
-                    val message = "Anahtar okunamadı: ${error.message ?: error.javaClass.simpleName}"
-                    status = message
-                    feedback.error(message)
+                    else -> fail(
+                        "Cevaplar alınamadı. İşaretlenmiş form olarak: ${marked.exceptionOrNull()?.message.orEmpty()} " +
+                            "Basılı anahtar olarak: ${printed?.exceptionOrNull()?.message.orEmpty()}"
+                    )
                 }
             }
         }
     }
 
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) saveCapturedKey(uri, AnswerKeySource.GALLERY)
+        if (uri != null) importPicture(uri, AnswerKeySource.GALLERY)
     }
 
     fun createCameraUri(): Uri {
@@ -270,7 +295,7 @@ fun ExamAnswerKeyEditor(
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = pendingCameraUri
         pendingCameraUri = null
-        if (success && uri != null) saveCapturedKey(uri, AnswerKeySource.CAMERA)
+        if (success && uri != null) importPicture(uri, AnswerKeySource.CAMERA)
     }
     fun launchCamera() {
         runCatching { createCameraUri() }
@@ -281,7 +306,7 @@ fun ExamAnswerKeyEditor(
         if (granted) launchCamera() else feedback.warning("Kamera izni verilmedi.")
     }
     fun requestCamera() {
-        if (!openCvReady || busy) return
+        if (busy) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             launchCamera()
         } else permissionLauncher.launch(Manifest.permission.CAMERA)
@@ -338,25 +363,13 @@ fun ExamAnswerKeyEditor(
         busy = true
         status = "Dosya okunuyor…"
         worker.execute {
-            val outcome = runCatching {
-                val file = AnswerKeyPdfReader.read(context, uri, sections)
-                val booklets = file.forBooklets(bookletChoices, openBooklet)
-                PdfKeyReviewState(
-                    booklets = booklets,
-                    warning = file.warningFor(exam.participants.map { it.className } + exam.papers.map { it.className }),
-                    replaces = booklets.any { read -> examKeys().any { it.variantValue == read.booklet && it.answerKey.answers.isNotEmpty() } }
-                )
-            }
+            val outcome = runCatching { readPrintedKey(uri, openBooklet) }
             mainExecutor.execute {
-                busy = false
                 outcome.onSuccess {
+                    busy = false
                     status = ""
                     pdfReview = it
-                }.onFailure { error ->
-                    val message = "Cevaplar alınamadı. ${error.message ?: error.javaClass.simpleName}"
-                    status = message
-                    feedback.error(message)
-                }
+                }.onFailure { fail("Cevaplar alınamadı. ${it.message ?: it.javaClass.simpleName}") }
             }
         }
     }
@@ -554,19 +567,20 @@ fun ExamAnswerKeyEditor(
             }
             ProductSheetAction(
                 Icons.Rounded.PhotoCamera, "Kamerayla oku",
-                supporting = "Doğru cevapları işaretlenmiş bir form okut",
-                enabled = openCvReady && !busy,
+                supporting = "İşaretlenmiş form veya basılı cevap anahtarı",
+                enabled = !busy,
                 onClick = run(::requestCamera)
             )
             ProductSheetAction(
-                Icons.Rounded.PhotoLibrary, "Galeriden oku",
-                enabled = openCvReady && !busy,
+                Icons.Rounded.PhotoLibrary, "Galeriden seç",
+                supporting = "İşaretlenmiş form veya basılı cevap anahtarı",
+                enabled = !busy,
                 onClick = run { galleryPicker.launch("image/*") }
             )
             ProductSheetAction(
-                Icons.Rounded.PictureAsPdf, "PDF veya resimden al",
-                supporting = if (bookletChoices.isEmpty()) "Yayınevinin cevap anahtarı"
-                else "Yayınevi anahtarı, tüm kitapçıklar birlikte",
+                Icons.Rounded.PictureAsPdf, "Dosyalardan al",
+                supporting = if (bookletChoices.isEmpty()) "Yayınevinin PDF'i veya resmi"
+                else "Yayınevinin PDF'i veya resmi, tüm kitapçıklar birlikte",
                 enabled = !busy,
                 onClick = run { pdfPicker.launch(arrayOf("application/pdf", "image/*")) }
             )

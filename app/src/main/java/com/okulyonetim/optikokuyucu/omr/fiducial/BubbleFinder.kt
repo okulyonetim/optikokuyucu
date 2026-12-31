@@ -55,26 +55,67 @@ internal class BubbleFinder(private val image: GrayImage) {
         return FoundBubbles(ring.radiusX, ring.radiusY, kept).takeIf { kept.size >= MIN_BUBBLES }
     }
 
-    /** Whether at least half of a ring is printed here. */
-    fun hasTrace(radius: Double, x: Double, y: Double): Boolean {
-        val ring = Ring(radius, radius, closed = LOOSE)
-        for (dy in -2..2) for (dx in -2..2) if (ring.score(image, x + dx, y + dy) > 0.0) return true
-        return false
+    /**
+     * The size of the rings at [places], when they are about [radius] wide. Measured between the pixels:
+     * a bubble ten pixels wide would otherwise be known to a tenth only.
+     */
+    fun sizeAt(radius: Double, places: List<SheetBubble>): Pair<Double, Double> {
+        val spread = max(1, places.size / SIZE_COUNT)
+        val some = places.filterIndexed { index, _ -> index % spread == 0 }
+        var bestX = radius
+        var bestY = radius
+        for (share in doubleArrayOf(0.08, 0.04, 0.02, 0.01)) {
+            val (x, y) = STEPS.maxBy { (x, y) ->
+                val ring = FineRing(bestX * (1 + x * share), bestY * (1 + y * share))
+                some.sumOf { place -> (-2..2).maxOf { dy -> (-2..2).maxOf { dx -> ring.score(image, place.x + dx, place.y + dy) } } }
+            }
+            bestX *= 1 + x * share
+            bestY *= 1 + y * share
+        }
+        return bestX to bestY
+    }
+
+    /**
+     * How clearly a ring is printed here; 0 where there is none. At least half of the line has to be there,
+     * or all of it when [whole] is set. A ring on a grey column counts by its white inside.
+     */
+    fun strengthAt(radius: Double, x: Double, y: Double, whole: Boolean): Double {
+        val ring = Ring(radius, radius, closed = if (whole) WHOLE else LOOSE, shaded = true)
+        return (-2..2).maxOf { dy -> (-2..2).maxOf { dx -> ring.score(image, x + dx, y + dy) } }
+    }
+
+    /** The same for a field of places from [left] and [top]; a whole ring counts twice. */
+    fun ringsAt(radius: Double, left: Int, top: Int, columns: Int, rows: Int): FloatArray {
+        val loose = Ring(radius, radius, closed = LOOSE, shaded = true)
+        val whole = Ring(radius, radius, closed = WHOLE, shaded = true)
+        return FloatArray(columns * rows) { index ->
+            val x = left + index % columns + 0.5
+            val y = top + index / columns + 0.5
+            val any = loose.score(image, x, y)
+            if (any <= 0.0) 0f else (any + whole.score(image, x, y)).toFloat()
+        }
     }
 
     /** Sum over the places that show the line all the way round. */
-    private fun quality(ring: Ring, places: List<FoundBubble>): Double {
+    private fun quality(ring: Ring, places: List<FoundBubble>, reach: Int = 2): Double {
         val whole = Ring(ring.radiusX, ring.radiusY, closed = WHOLE)
-        return places.sumOf { refined(whole, it.x, it.y, reach = 2)?.score ?: 0.0 }
+        return places.sumOf { refined(whole, it.x, it.y, reach)?.score ?: 0.0 }
     }
 
     /** Settles the size on the full picture, in steps far smaller than the first search used. */
     private fun fitted(start: Ring, sample: List<FoundBubble>): Ring? {
+        // The clearest places alone may be letters; every few of them stand for the whole sheet.
+        val spread = max(1, sample.size / FIT_COUNT)
+        val some = sample.filterIndexed { index, _ -> index % spread == 0 }
         var best = start
-        for (share in doubleArrayOf(0.08, 0.03)) {
+        for (share in doubleArrayOf(0.08, 0.04, 0.02)) {
             val center = best
-            best = (-2..2).flatMap { x -> (-2..2).map { y -> Ring(center.radiusX * (1 + x * share), center.radiusY * (1 + y * share)) } }
-                .maxByOrNull { ring -> sample.take(FIT_COUNT).sumOf { refined(ring, it.x, it.y, reach = 3)?.score ?: 0.0 } } ?: return null
+            // Sizes that fall on the same pixels are equally good; then the one nearest to the last stays.
+            best = STEPS.map { (x, y) -> Ring(center.radiusX * (1 + x * share), center.radiusY * (1 + y * share)) }
+                .maxByOrNull { ring ->
+                    // A slightly wrong size still meets most of a line, only the right one meets all of it.
+                    some.sumOf { refined(ring, it.x, it.y, reach = 3)?.score ?: 0.0 } + quality(ring, some, reach = 3)
+                } ?: return null
         }
         return best
     }
@@ -154,8 +195,8 @@ internal class BubbleFinder(private val image: GrayImage) {
         return kept
     }
 
-    /** [closed] is the share of the line that has to be there. */
-    private class Ring(val radiusX: Double, val radiusY: Double, private val closed: Double = CLOSED) {
+    /** [closed] is the share of the line that has to be there; [shaded] accepts a ground as dark as the line. */
+    private class Ring(val radiusX: Double, val radiusY: Double, private val closed: Double = CLOSED, private val shaded: Boolean = false) {
         /** Pixel offsets in one array: first the line, then the paper outside, then the paper inside. */
         fun offsets(width: Int): IntArray = IntArray(LINE_SAMPLES + OUTER_SAMPLES + INNER_SAMPLES) { index ->
             val (share, turn) = when {
@@ -198,11 +239,11 @@ internal class BubbleFinder(private val image: GrayImage) {
             // Most places fail here already: no line darker than what surrounds it.
             val outerMean = outer.toDouble() / OUTER_SAMPLES
             val lineMean = line.toDouble() / LINE_SAMPLES
-            if (outerMean - lineMean < outerMean * MIN_SCORE || outerMean < 25.0) return 0.0
+            if (!shaded && outerMean - lineMean < outerMean * MIN_SCORE || outerMean < 25.0) return 0.0
             var inner = 0
             for (index in LINE_SAMPLES + OUTER_SAMPLES until offsets.size) inner += pixels[center + offsets[index]].toInt() and 0xFF
             val innerMean = inner.toDouble() / INNER_SAMPLES
-            val paper = min(outerMean, innerMean)
+            val paper = if (shaded && outerMean < innerMean) innerMean else min(outerMean, innerMean)
             if (paper - lineMean < outerMean * MIN_SCORE) return 0.0
             // A frame or a letter is dark on some sides only. The lightest quarter of the line decides.
             var dark = 0
@@ -210,6 +251,47 @@ internal class BubbleFinder(private val image: GrayImage) {
             for (index in 0 until LINE_SAMPLES) if ((pixels[center + offsets[index]].toInt() and 0xFF) < limit) dark += 1
             if (dark < LINE_SAMPLES * closed) return 0.0
             return (paper - lineMean) / outerMean
+        }
+    }
+
+    /** A ring sampled between the pixels; the score is how much darker the line is than the paper on its lighter parts. */
+    private class FineRing(radiusX: Double, radiusY: Double) {
+        private val line = points(radiusX, radiusY, 1.0, LINE_SAMPLES)
+        private val outer = points(radiusX, radiusY, OUTSIDE, OUTER_SAMPLES)
+        private val inner = points(radiusX, radiusY, INSIDE, INNER_SAMPLES)
+        private val values = DoubleArray(LINE_SAMPLES)
+
+        private fun points(radiusX: Double, radiusY: Double, share: Double, count: Int) = DoubleArray(count * 2) { index ->
+            val turn = 2 * PI * (index / 2 + if (share == 1.0) 0.0 else 0.5) / count
+            if (index % 2 == 0) share * radiusX * cos(turn) else share * radiusY * sin(turn)
+        }
+
+        fun score(image: GrayImage, x: Double, y: Double): Double {
+            for (index in values.indices) values[index] = value(image, x + line[index * 2], y + line[index * 2 + 1])
+            val lineMean = values.average()
+            val paper = min(mean(image, outer, x, y), mean(image, inner, x, y))
+            if (paper - lineMean < paper * MIN_SCORE) return 0.0
+            val limit = paper - (paper - lineMean) * 0.35
+            val closed = values.count { it < limit }.toDouble() / LINE_SAMPLES
+            return if (closed < CLOSED) 0.0 else (paper - lineMean) / paper * closed
+        }
+
+        private fun mean(image: GrayImage, points: DoubleArray, x: Double, y: Double): Double {
+            var sum = 0.0
+            for (index in points.indices step 2) sum += value(image, x + points[index], y + points[index + 1])
+            return sum / (points.size / 2)
+        }
+
+        private fun value(image: GrayImage, x: Double, y: Double): Double {
+            val sx = (x - 0.5).coerceIn(0.0, image.width - 1.001)
+            val sy = (y - 0.5).coerceIn(0.0, image.height - 1.001)
+            val column = sx.toInt()
+            val row = sy.toInt()
+            val fx = sx - column
+            val fy = sy - row
+            val at = row * image.width + column
+            fun pixel(index: Int) = (image.pixels[index].toInt() and 0xFF).toDouble()
+            return (pixel(at) * (1 - fx) + pixel(at + 1) * fx) * (1 - fy) + (pixel(at + image.width) * (1 - fx) + pixel(at + image.width + 1) * fx) * fy
         }
     }
 
@@ -227,11 +309,15 @@ internal class BubbleFinder(private val image: GrayImage) {
         const val WHOLE = 0.93
         const val FINALISTS = 14
         const val FIT_COUNT = 80
+        const val SIZE_COUNT = 18
         const val LOOSE = 0.5
         const val LIGHT_GROUND = 0.72
 
         /** Radii on the small copy: from a crowded A4 sheet to a slip with a few large bubbles. */
         val SIZES: List<Double> = generateSequence(3.0) { it * 1.12 }.takeWhile { it < 20.0 }.toList()
+
+        /** Steps to a neighbouring size, the smallest first. */
+        val STEPS = (-2..2).flatMap { x -> (-2..2).map { y -> x to y } }.sortedBy { (x, y) -> abs(x) + abs(y) }
 
         /** Many readers use lying ovals. */
         val ASPECTS = listOf(1.0, 1.25, 1.55)
