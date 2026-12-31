@@ -20,6 +20,8 @@ class CanonicalBubbleReader(
     private val template: OmrTemplate,
     private val sensitivity: OmrSensitivity = OmrSensitivity.NORMAL
 ) {
+    private val ground by lazy { PrintedGround.ofQuestions(template) }
+
     /** Preferred path after CanonicalImageRectifier. Copies the frame once, then scores in plain JVM code. */
     fun readCanonical(gray: Mat): BubbleReadResult {
         val image = gray.toGrayImageOrNull() ?: return BubbleReadResult(emptyList())
@@ -28,13 +30,14 @@ class CanonicalBubbleReader(
 
     /** Same as [readCanonical] for a frame that was already copied out of OpenCV (shared by all readers). */
     fun readCanonical(image: GrayImage): BubbleReadResult {
+        val onPrint = ground?.scores(image)
         val rows = template.bubbleRows.map { row ->
             val scores = row.bubbles.associate { bubble ->
-                bubble.id to BubbleInkScorer.score(
+                bubble.id to (onPrint?.get("${row.id}/${bubble.id}") ?: BubbleInkScorer.score(
                     image = image,
                     center = ImagePoint(bubble.center.x, bubble.center.y),
                     radius = bubble.radius
-                )
+                ))
             }
             classifyRow(row.id, scores)
         }

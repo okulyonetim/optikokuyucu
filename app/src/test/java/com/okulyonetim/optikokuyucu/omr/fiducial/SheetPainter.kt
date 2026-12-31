@@ -5,8 +5,10 @@ import com.okulyonetim.optikokuyucu.omr.geometry.CanonicalHomographySolver
 import com.okulyonetim.optikokuyucu.omr.geometry.ImagePoint
 import com.okulyonetim.optikokuyucu.omr.geometry.ImageQuadrilateral
 import com.okulyonetim.optikokuyucu.omr.geometry.ProjectiveTransform
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.random.Random
 
 /** Draws an invented answer sheet and takes photos of it, so that no publisher's form is needed here. */
@@ -38,18 +40,20 @@ internal class SheetPainter(val width: Int, val height: Int, private val seed: I
         }
     }
 
-    fun bubble(x: Double, y: Double, filled: Boolean) {
+    /** [heavy] prints a large dark letter, as some publishers do; it alone is a third of a mark. */
+    fun bubble(x: Double, y: Double, filled: Boolean, heavy: Boolean = false) {
         for (py in (y - RADIUS - 2).toInt()..(y + RADIUS + 2).toInt()) for (px in (x - RADIUS - 2).toInt()..(x + RADIUS + 2).toInt()) {
             val distance = hypot(px + 0.5 - x, py + 0.5 - y)
             ink(px, py, 95f, (1.3 - abs(distance - RADIUS)).toFloat())
             // The letter in the bubble.
             if (abs(px + 0.5 - x) < 0.9 && abs(py + 0.5 - y) < 3.5) ink(px, py, 120f, 0.7f)
+            if (heavy && abs(px + 0.5 - x) < 4.0 && abs(py + 0.5 - y) < 5.5 && (py - y.toInt()) % 3 != 0) ink(px, py, 55f, 0.9f)
             if (filled) ink(px, py, 60f, (RADIUS - 0.5 - distance).toFloat())
         }
     }
 
-    /** The sheet lying on a dark table; [corners] say where its corners end up in the photo. */
-    fun photo(photoWidth: Int, photoHeight: Int, corners: List<Pair<Double, Double>>): GrayImage {
+    /** The sheet lying on a dark table; [corners] say where its corners end up in the photo. A [curl] lifts its middle by that many units. */
+    fun photo(photoWidth: Int, photoHeight: Int, corners: List<Pair<Double, Double>>, curl: Double = 0.0): GrayImage {
         val toSheet = requireNotNull(
             CanonicalHomographySolver.solveFourPointTransform(
                 corners, listOf(0.0 to 0.0, width.toDouble() to 0.0, width.toDouble() to height.toDouble(), 0.0 to height.toDouble())
@@ -63,7 +67,7 @@ internal class SheetPainter(val width: Int, val height: Int, private val seed: I
             for (sample in 0 until 4) {
                 val place = toSheet.map(x + 0.25 + sample % 2 * 0.5, y + 0.25 + sample / 2 * 0.5)
                 val sx = place?.first?.toInt() ?: -1
-                val sy = place?.second?.toInt() ?: -1
+                val sy = place?.let { (it.second + curl * sin(PI * it.second / height)).toInt() } ?: -1
                 val inside = place != null && place.first >= 0 && place.second >= 0 && sx < width && sy < height
                 sum += if (inside) pixels[sy * width + sx] else TABLE
             }

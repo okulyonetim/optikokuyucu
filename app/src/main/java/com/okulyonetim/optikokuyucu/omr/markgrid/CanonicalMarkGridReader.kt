@@ -4,6 +4,7 @@ import com.okulyonetim.optikokuyucu.omr.bubble.BubbleInkScorer
 import com.okulyonetim.optikokuyucu.omr.bubble.GrayImage
 import com.okulyonetim.optikokuyucu.omr.bubble.OmrSensitivity
 import com.okulyonetim.optikokuyucu.omr.bubble.OmrSensitivityPolicy
+import com.okulyonetim.optikokuyucu.omr.bubble.PrintedGround
 import com.okulyonetim.optikokuyucu.omr.bubble.toGrayImageOrNull
 import com.okulyonetim.optikokuyucu.omr.geometry.ImagePoint
 import com.okulyonetim.optikokuyucu.omr.template.MarkGridSpec
@@ -160,19 +161,22 @@ class CanonicalMarkGridReader(
         return readCanonical(image)
     }
 
-    /** Same as [readCanonical] for a frame that was already copied out of OpenCV (shared by all readers). */
-    fun readCanonical(image: GrayImage): MarkGridReadResult = MarkGridReadResult(
-        template.markGrids.map { grid -> readGrid(image, grid) }
-    )
+    private val ground by lazy { PrintedGround.ofGrids(template) }
 
-    private fun readGrid(image: GrayImage, grid: MarkGridSpec): MarkGridRead {
+    /** Same as [readCanonical] for a frame that was already copied out of OpenCV (shared by all readers). */
+    fun readCanonical(image: GrayImage): MarkGridReadResult {
+        val onPrint = ground?.scores(image)
+        return MarkGridReadResult(template.markGrids.map { grid -> readGrid(image, grid, onPrint) })
+    }
+
+    private fun readGrid(image: GrayImage, grid: MarkGridSpec, onPrint: Map<String, Double>?): MarkGridRead {
         val columns = grid.columns.map { column ->
             val scores = column.marks.associate { mark ->
-                mark.id to BubbleInkScorer.score(
+                mark.id to (onPrint?.get("${grid.id}/${column.id}/${mark.id}") ?: BubbleInkScorer.score(
                     image = image,
                     center = ImagePoint(mark.center.x, mark.center.y),
                     radius = mark.radius
-                )
+                ))
             }
             val decision = MarkGridDecisionEngine.classify(scores, sensitivity)
             MarkColumnRead(

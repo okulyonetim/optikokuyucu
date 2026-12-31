@@ -22,15 +22,15 @@ import org.junit.Test
 
 class TaughtFormTest {
     /** Three lessons of 20 questions in groups of five, a number with five digits and a booklet field. */
-    private fun sheet(seed: Int = 1, answers: (lesson: Int, question: Int) -> Int = { _, _ -> -1 }, number: String = "", booklet: Int = -1): SheetPainter {
+    private fun sheet(seed: Int = 1, answers: (lesson: Int, question: Int) -> Int = { _, _ -> -1 }, number: String = "", booklet: Int = -1, heavy: Boolean = false): SheetPainter {
         val painter = SheetPainter(900, 1270, seed)
         painter.text(if (seed == 1) "ORNEK YAYIN" else "BASKA KURUM", 70, 50, 5)
         painter.text("AD SOYAD", 70, 130)
         painter.text("OKUL SINIF SUBE", 70, 190)
         painter.text("KITAPCIK", 70, 255)
-        for (choice in 0 until 2) painter.bubble(270.0 + choice * 46, 265.0, booklet == choice)
+        for (choice in 0 until 2) painter.bubble(270.0 + choice * 46, 265.0, booklet == choice, heavy)
         painter.text("NUMARA", 600, 90)
-        for (digit in 0 until 5) for (value in 0..9) painter.bubble(610.0 + digit * 30, 140.0 + value * 26, number.getOrNull(digit)?.digitToInt() == value)
+        for (digit in 0 until 5) for (value in 0..9) painter.bubble(610.0 + digit * 30, 140.0 + value * 26, number.getOrNull(digit)?.digitToInt() == value, heavy)
         for (lesson in 0 until LESSONS) {
             val left = 110 + lesson * 260
             painter.box(left - 40, 470, left + 130, 505)
@@ -38,7 +38,7 @@ class TaughtFormTest {
             for (question in 0 until 20) {
                 val y = 540.0 + question * 28 + question / 5 * 18
                 painter.text("${question + 1}", left - 36, y.toInt() - 5, 2)
-                for (choice in 0 until 4) painter.bubble(left + 10.0 + choice * 30, y, answers(lesson, question) == choice)
+                for (choice in 0 until 4) painter.bubble(left + 10.0 + choice * 30, y, answers(lesson, question) == choice, heavy && choice == 1)
             }
         }
         painter.text("SINAVDA BASARILAR", 200, 1190, 3)
@@ -113,6 +113,35 @@ class TaughtFormTest {
                     val expected = answers(lesson, question)
                     assertEquals(if (expected < 0) QuestionState.BLANK else QuestionState.MARKED, result.state)
                     assertEquals(if (expected < 0) null else "ABCD"[expected].toString(), result.selectedChoice)
+                }
+            }
+            val grids = CanonicalMarkGridReader(template).readCanonical(flat)
+            assertEquals("04172", grids.grid("number-1")?.value)
+            assertEquals("B", grids.grid("booklet-1")?.value)
+        }
+    }
+
+    @Test
+    fun `large dark letters and a curled sheet do not look like marks`() {
+        val empty = sheet(heavy = true).photo(1200, 1600, STRAIGHT)
+        val form = FormTeacher.learn(empty, SheetPainter.corners(STRAIGHT)).form
+        val document = TaughtFormDocuments.document(form, TaughtFormSuggestions.of(form, listOf(BOOKLET_WORD)), "taught-2", "Koyu Baskı")
+        val template = DesignerTemplateCompiler.compile(document)
+        val answers = { lesson: Int, question: Int -> if ((lesson + question) % 3 == 0) -1 else (question * 3 + lesson) % 4 }
+        val filled = sheet(answers = answers, number = "04172", booklet = 1, heavy = true)
+        val sections = ManualAnswerKeyBuilder.sections(document, template)
+
+        listOf(0.0, 5.0, -5.0).forEach { curl ->
+            val photo = filled.photo(1300, 1700, TILTED, curl)
+            val registration = requireNotNull(TaughtFormDetector(form, template).detect(photo).canonicalRegistration)
+            val flat = warpGray(photo, registration.templateToImage, template.space.width.toInt(), template.space.height.toInt())
+            val read = CanonicalBubbleReader(template).readCanonical(flat).questions.associateBy { it.questionId }
+            sections.forEachIndexed { lesson, section ->
+                section.questionIds.forEachIndexed { question, id ->
+                    val expected = answers(lesson, question)
+                    val result = read.getValue(id)
+                    assertEquals("$curl $id", if (expected < 0) QuestionState.BLANK else QuestionState.MARKED, result.state)
+                    assertEquals("$curl $id", if (expected < 0) null else "ABCD"[expected].toString(), result.selectedChoice)
                 }
             }
             val grids = CanonicalMarkGridReader(template).readCanonical(flat)

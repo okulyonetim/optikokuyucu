@@ -11,6 +11,7 @@ import com.okulyonetim.optikokuyucu.omr.fiducial.OpenCvFiducialDetector
 import com.okulyonetim.optikokuyucu.omr.geometry.CanonicalImageRectifier
 import com.okulyonetim.optikokuyucu.omr.geometry.ImageQuadrilateral
 import com.okulyonetim.optikokuyucu.omr.live.LiveReadConsensus
+import com.okulyonetim.optikokuyucu.omr.live.LiveReadSettler
 import com.okulyonetim.optikokuyucu.omr.live.LiveScanFingerprint
 import com.okulyonetim.optikokuyucu.omr.live.LiveScanGate
 import com.okulyonetim.optikokuyucu.omr.live.LiveSessionDeduplicator
@@ -36,9 +37,9 @@ import kotlin.math.max
  * RGB Bitmaps.
  *
  * Acceptance requires both a stable page lock and temporal agreement between consecutive OMR
- * frames. One physical sheet is then latched until it visibly leaves the camera. When a stable
- * student number exists, a session fingerprint also marks the same completed sheet when it is
- * removed and shown again.
+ * frames; marks that stay undecided for a while are handed over as suspicious. One physical sheet
+ * is then latched until it visibly leaves the camera. When a stable student number exists, a
+ * session fingerprint also marks the same completed sheet when it is removed and shown again.
  *
  * The analyzer accepts any compiled [OmrTemplate]. The default keeps the existing diagnostic
  * scanner behavior while the form designer can pass its currently edited template to "Test Et".
@@ -58,6 +59,7 @@ class CameraFrameAnalyzer(
     private val pageTracker = PageLockTracker()
     private val scanGate = LiveScanGate()
     private val readConsensus = LiveReadConsensus(requiredConsecutiveMatches = REQUIRED_CONSENSUS_FRAMES)
+    private val readSettler = LiveReadSettler()
     private val sessionDeduplicator = LiveSessionDeduplicator()
 
     private var frameCount = 0
@@ -102,7 +104,7 @@ class CameraFrameAnalyzer(
                     phase = tracking.phase,
                     markerCount = latestDetection.detectedMarkers.size
                 )
-                if (rearmed) readConsensus.reset()
+                if (rearmed) forgetReads()
 
                 // The 16-corner fit leaves a real residual: a large one means the markers do not sit
                 // where this template says (wrong form, bent sheet, a mis-detected marker), so the
@@ -120,7 +122,7 @@ class CameraFrameAnalyzer(
                     (tracking.phase != PageTrackingPhase.LOCKED ||
                         latestDetection.detectedMarkers.size != 4)
                 ) {
-                    readConsensus.reset()
+                    forgetReads()
                 }
 
                 if (candidateReady) {
@@ -135,22 +137,26 @@ class CameraFrameAnalyzer(
                     }.getOrNull()
 
                     if (liveResult == null) {
-                        readConsensus.reset()
+                        forgetReads()
                     } else {
                         val confirmed = readConsensus.offer(
                             signature = readSignature(liveResult),
                             parts = readSignatureParts(liveResult)
                         )
-                        if (confirmed) {
+                        val accepted = if (confirmed) liveResult
+                        else readSettler.offer(liveResult.bubbleResult, liveResult.markGridResult)?.let { (bubbles, markGrids) ->
+                            liveResult.copy(bubbleResult = bubbles, markGridResult = markGrids)
+                        }
+                        if (accepted != null) {
                             scanGate.onAcceptedRead()
-                            readConsensus.reset()
+                            forgetReads()
 
-                            val studentNumber = recognitionBindings.studentNumber(liveResult.markGridResult)
+                            val studentNumber = recognitionBindings.studentNumber(accepted.markGridResult)
                             val fingerprint = LiveScanFingerprint.build(
                                 templateId = template.id,
                                 templateVersion = template.version,
                                 studentNumber = studentNumber,
-                                answerSignature = readSignature(liveResult)
+                                answerSignature = readSignature(accepted)
                             )
                             val isNewResult = fingerprint?.let {
                                 sessionDeduplicator.registerIfNew(it)
@@ -162,7 +168,7 @@ class CameraFrameAnalyzer(
                             if (isNewResult) liveReadCount += 1 else duplicateReadCount += 1
                             emittedReadCount += 1
                             onLiveRead(
-                                liveResult.copy(
+                                accepted.copy(
                                     sequence = emittedReadCount,
                                     repeatedInSession = !isNewResult
                                 )
@@ -207,6 +213,11 @@ class CameraFrameAnalyzer(
         } finally {
             image.close()
         }
+    }
+
+    private fun forgetReads() {
+        readConsensus.reset()
+        readSettler.reset()
     }
 
     /**

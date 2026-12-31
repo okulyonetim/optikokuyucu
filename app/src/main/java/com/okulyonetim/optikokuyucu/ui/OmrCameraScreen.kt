@@ -309,7 +309,7 @@ private fun CameraPreviewContent(
         stats.trackingPhase == PageTrackingPhase.LOCKED && stats.registrationUnreliable ->
             "Form eşleşmiyor. Kağıdı düzelt, doğru sınavda olduğunu kontrol et."
         stats.trackingPhase == PageTrackingPhase.LOCKED && stats.unstableItems.isNotEmpty() ->
-            "Okunamayan işaret: ${stats.unstableItems.take(5).joinToString(", ")}. Biraz yaklaş."
+            "Bazı işaretler net değil. Biraz yaklaş ve sabit tut."
         stats.trackingPhase == PageTrackingPhase.LOCKED -> "Telefonu sabit tut"
         stats.trackingPhase == PageTrackingPhase.TRACKING -> "Telefonu sabit tut"
         printedForm -> "Kağıdın tamamı kenarlarıyla görünsün"
